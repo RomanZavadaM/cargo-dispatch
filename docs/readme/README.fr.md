@@ -4,7 +4,7 @@
 
 Régulation d'une flotte de fret : planifier un trajet, le confier à l'exécution, rester en contact avec le conducteur et consigner ce qui s'est réellement passé. Le langage principal de développement est **Rust**.
 
-**Version stable : [v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Version stable : [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Composants
 
@@ -22,7 +22,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 ## Premiers pas
 
 1. Téléchargez une archive depuis la page de la version, décompressez-la et lancez **Control**. Le paquet Control contient des données d'essai fictives (`local-browser-test-data`).
-2. **« Ajouter un trajet »** → « Ouvrir un trajet existant » (dossier de trajet ou paquet Planner) ou « Créer un nouveau trajet manuellement ».
+2. **« Ajouter un trajet »** → « Ouvrir un paquet Planner » (fichier ZIP), « Ouvrir un trajet existant » (dossier de trajet) ou « Créer un nouveau trajet manuellement ».
 3. **« Connecter les conducteurs »** → « Cet ordinateur », « Même réseau Wi-Fi » ou « Partout, par internet ».
 4. Transmettez au conducteur le lien du bloc **« Que faire ensuite »** : « Ouvrir » ou « Copier ».
 5. Le conducteur ouvre le lien dans un navigateur ou le colle dans l'application Driver.
@@ -41,7 +41,9 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
 - brouillon d'itinéraire : ajouter, retirer, réordonner des points par coordonnées ; le brouillon survit à un redémarrage ;
 - aperçu de l'itinéraire et tracé routier via votre serveur Valhalla avec des paramètres de véhicule saisis explicitement (les valeurs inconnues ne sont pas inventées) ;
-- export d'un paquet de trajet (ZIP, schéma 1.4) avec les marchandises et la base de planification ; un fichier existant n'est jamais écrasé.
+- export d'un paquet de trajet (ZIP, schéma 1.5) avec les marchandises, la base de planification, la distance et le temps ; un fichier existant n'est jamais écrasé ;
+- type de véhicule choisi dans une liste qui retient le dernier choix ; capacité vérifiée en masse, palettes et volume ;
+- point collé depuis Google Maps (lien, adresse ou coordonnées) ; l'itinéraire s'ouvre dans Google Maps et GraphHopper ; kilomètres et temps saisis à la main.
 
 **Conducteur : navigateur, Android, iPhone et iPad**
 - itinéraire et carte, point marqué comme fait, réordonnancement des points ouverts ;
@@ -60,7 +62,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 
 ## Cartes et itinéraires
 
-La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le tracé routier nécessite votre propre serveur Valhalla ; sans lui le trajet fonctionne, seul le tracé manque.
+La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le tracé routier nécessite votre propre serveur Valhalla ; sans lui le trajet fonctionne, seul le tracé manque. Les boutons de services tiers de Planner ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
 
 ## Langues
 

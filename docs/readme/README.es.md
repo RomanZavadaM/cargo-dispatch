@@ -4,7 +4,7 @@
 
 Despacho de una flota de carga: planificar un viaje, entregarlo para su ejecución, mantener contacto con el conductor y registrar lo que realmente ocurrió. El lenguaje principal de desarrollo es **Rust**.
 
-**Versión estable: [v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Versión estable: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Componentes
 
@@ -22,7 +22,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 ## Primeros pasos
 
 1. Descargue un archivo desde la página de la versión, descomprímalo e inicie **Control**. El paquete de Control incluye datos de prueba inventados (`local-browser-test-data`).
-2. **«Añadir viaje»** → «Abrir un viaje existente» (carpeta de viaje o paquete de Planner) o «Crear un viaje nuevo manualmente».
+2. **«Añadir viaje»** → «Abrir un paquete de Planner» (archivo ZIP), «Abrir un viaje existente» (carpeta de viaje) o «Crear un viaje nuevo manualmente».
 3. **«Conectar conductores»** → «Este equipo», «La misma red Wi-Fi» o «Desde cualquier lugar, por internet».
 4. Entregue al conductor el enlace del bloque **«Qué hacer ahora»**: «Abrir» o «Copiar».
 5. El conductor abre el enlace en un navegador o lo pega en la aplicación Driver.
@@ -41,7 +41,9 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 - archivo de pedidos (JSON, para personas e IA) o entrada manual; hasta tres variantes de ruta según la capacidad, elección y paso al viaje; lo escrito se conserva.
 - borrador de ruta: añadir, quitar y reordenar puntos por coordenadas; el borrador sobrevive a un reinicio;
 - vista previa de la ruta y línea de carretera mediante su servidor Valhalla con parámetros del vehículo introducidos expresamente (lo desconocido no se inventa);
-- exportación del paquete de viaje (ZIP, esquema 1.4) con la carga y la base de planificación; nunca se sobrescribe un archivo existente.
+- exportación del paquete de viaje (ZIP, esquema 1.5) con la carga, la base de planificación, la distancia y el tiempo; nunca se sobrescribe un archivo existente;
+- tipo de vehículo elegido de una lista que recuerda la última elección; capacidad comprobada por peso, palés y volumen;
+- punto pegado desde Google Maps (enlace, dirección o coordenadas); la ruta se abre en Google Maps y GraphHopper; kilómetros y tiempo se pueden introducir a mano.
 
 **Conductor: navegador, Android, iPhone y iPad**
 - ruta y mapa, marcar un punto como hecho, reordenar puntos abiertos;
@@ -60,7 +62,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 
 ## Mapas y rutas
 
-El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. La línea de carretera requiere un servidor Valhalla propio; sin él el viaje funciona, solo falta la línea.
+El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. La línea de carretera requiere un servidor Valhalla propio; sin él el viaje funciona, solo falta la línea. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
 
 ## Idiomas
 

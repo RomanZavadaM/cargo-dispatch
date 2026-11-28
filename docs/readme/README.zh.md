@@ -4,7 +4,7 @@
 
 货运车队调度系统：规划行程、交付执行、与司机保持联系，并记录实际情况。主要开发语言为 **Rust**。
 
-**稳定版本：[v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
+**稳定版本：[v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
 
 ## 组成
 
@@ -22,7 +22,7 @@
 ## 快速开始
 
 1. 从发布页面下载压缩包，解压后启动 **Control**。Control 安装包内含虚构的测试数据（`local-browser-test-data`）。
-2. **“添加行程”** →“打开现有行程”（行程文件夹或 Planner 行程包）或“手动创建新行程”。
+2. **“添加行程”** →“打开 Planner 行程包”（ZIP 文件）、“打开现有行程”（行程文件夹）或“手动创建新行程”。
 3. **“连接司机”** →“本机”“同一 Wi-Fi 网络”或“任何地点，通过互联网”。
 4. 把 **“下一步”** 区域中的链接交给司机：“打开”或“复制”。
 5. 司机在浏览器中打开链接，或将其粘贴到 Driver 应用。
@@ -41,7 +41,9 @@
 - 订单文件（JSON，人与 AI 通用）或手动录入；按载量给出最多三个路线方案，选定后生成行程；输入内容重启后保留。
 - 路线草稿：按坐标添加、删除、重新排序地点；草稿在重启后保留；
 - 使用明确填写的车辆参数，通过您自己的 Valhalla 服务器预览路线和道路线（未知数值不会编造）；
-- 导出包含货物和计划依据的行程包（ZIP，架构 1.4）；从不覆盖已有文件。
+- 导出包含货物、计划依据、里程和时间的行程包（ZIP，架构 1.5）；从不覆盖已有文件；
+- 从记住上次选择的列表中选车型；按重量、托盘和容积检查载量；
+- 从 Google 地图粘贴地点（链接、网址或坐标）；路线可在 Google 地图和 GraphHopper 中打开；公里数和时间可手动填写。
 
 **司机：浏览器、Android、iPhone 和 iPad**
 - 路线和地图、标记地点完成、调整未完成地点顺序；
@@ -60,7 +62,7 @@
 
 ## 地图与路线
 
-Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。道路线需要您自己的 Valhalla 服务器；没有它行程照常工作，只是不显示道路线。
+Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。道路线需要您自己的 Valhalla 服务器；没有它行程照常工作，只是不显示道路线。Planner 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
 
 ## 语言
 

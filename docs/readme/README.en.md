@@ -4,7 +4,7 @@
 
 Dispatching for a cargo fleet: planning a trip, handing it over for execution, staying in touch with the driver, and recording what actually happened. The main development language is **Rust**.
 
-**Stable version: [v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stable version: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Components
 
@@ -22,7 +22,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 ## Getting started
 
 1. Download an archive from the release page, unpack it and start **Control**. The Control package contains made-up test data (`local-browser-test-data`).
-2. **“Add trip”** → “Open an existing trip” (a trip folder or a Planner package) or “Create a new trip manually”.
+2. **“Add trip”** → “Open a Planner package” (a ZIP file), “Open an existing trip” (a trip folder) or “Create a new trip manually”.
 3. **“Connect drivers”** → “This computer”, “Same Wi-Fi network” or “Anywhere, over the internet”.
 4. Give the driver the link from the **“What to do next”** block: “Open” or “Copy”.
 5. The driver opens the link in a browser or pastes it into the Driver app.
@@ -41,7 +41,9 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.
 - route draft: add, remove and reorder points by coordinates; the draft survives a restart;
 - route preview and road line from your Valhalla server with explicitly entered vehicle parameters (unknown values are not invented);
-- export of a trip package (ZIP, schema 1.4) with cargo and planning basis; an existing file is never overwritten.
+- export of a trip package (ZIP, schema 1.5) with cargo, planning basis, distance and time; an existing file is never overwritten;
+- vehicle type chosen from a list that remembers the last choice; capacity checked by weight, pallets and volume;
+- a point pasted from Google Maps (link, address or coordinates); the route opens in Google Maps and GraphHopper; kilometres and time can be entered by hand.
 
 **Driver: browser, Android, iPhone and iPad**
 - route and map, marking a stop as done, reordering open stops;
@@ -60,7 +62,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 
 ## Maps and routes
 
-The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The road line needs your own Valhalla server; without it the trip works, only the line is missing.
+The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The road line needs your own Valhalla server; without it the trip works, only the line is missing. Planner buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
 
 ## Languages
 
