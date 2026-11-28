@@ -4,7 +4,7 @@
 
 Disposition für eine Frachtflotte: Tour planen, zur Durchführung übergeben, mit dem Fahrer in Verbindung bleiben und den tatsächlichen Ablauf festhalten. Hauptentwicklungssprache ist **Rust**.
 
-**Stabile Version: [v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stabile Version: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Bestandteile
 
@@ -22,7 +22,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 ## Erste Schritte
 
 1. Archiv von der Release-Seite laden, entpacken und **Control** starten. Das Control-Paket enthält erfundene Testdaten (`local-browser-test-data`).
-2. **„Tour hinzufügen“** → „Vorhandene Tour öffnen“ (Tourordner oder Planner-Paket) oder „Neue Tour manuell erstellen“.
+2. **„Tour hinzufügen“** → „Planner-Paket öffnen“ (ZIP-Datei), „Vorhandene Tour öffnen“ (Tourordner) oder „Neue Tour manuell erstellen“.
 3. **„Fahrer verbinden“** → „Dieser Computer“, „Dasselbe WLAN“ oder „Überall, über das Internet“.
 4. Dem Fahrer den Link aus dem Block **„Nächste Schritte“** geben: „Öffnen“ oder „Kopieren“.
 5. Der Fahrer öffnet den Link im Browser oder fügt ihn in die Driver-App ein.
@@ -41,7 +41,9 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.
 - Routenentwurf: Punkte per Koordinaten hinzufügen, entfernen, umstellen; der Entwurf übersteht einen Neustart;
 - Routenvorschau und Straßenlinie über Ihren Valhalla-Server mit ausdrücklich eingegebenen Fahrzeugdaten (Unbekanntes wird nicht erfunden);
-- Export eines Tourpakets (ZIP, Schema 1.4) mit Ladung und Planungsgrundlage; eine vorhandene Datei wird nie überschrieben.
+- Export eines Tourpakets (ZIP, Schema 1.5) mit Ladung, Planungsgrundlage, Strecke und Zeit; eine vorhandene Datei wird nie überschrieben;
+- Fahrzeugtyp aus einer Liste, die die letzte Wahl behält; Kapazitätsprüfung nach Gewicht, Paletten und Volumen;
+- Punkt aus Google Maps einfügen (Link, Adresse oder Koordinaten); die Route öffnet in Google Maps und GraphHopper; Kilometer und Zeit lassen sich von Hand eintragen.
 
 **Fahrer: Browser, Android, iPhone und iPad**
 - Route und Karte, Punkt als erledigt markieren, offene Punkte umstellen;
@@ -60,7 +62,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 
 ## Karten und Routen
 
-Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Die Straßenlinie benötigt einen eigenen Valhalla-Server; ohne ihn funktioniert die Tour, nur die Linie fehlt.
+Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Die Straßenlinie benötigt einen eigenen Valhalla-Server; ohne ihn funktioniert die Tour, nur die Linie fehlt. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
 
 ## Sprachen
 

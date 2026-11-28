@@ -4,7 +4,7 @@
 
 화물 차량 배차 시스템입니다. 운행을 계획하고, 실행에 넘기고, 운전자와 연락하며, 실제 진행 상황을 기록합니다. 주 개발 언어는 **Rust**입니다.
 
-**안정 버전: [v0.4.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.4.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
+**안정 버전: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
 
 ## 구성
 
@@ -22,7 +22,7 @@
 ## 시작하기
 
 1. 릴리스 페이지에서 압축 파일을 받아 풀고 **Control**을 실행합니다. Control 패키지에는 가상의 테스트 데이터(`local-browser-test-data`)가 들어 있습니다.
-2. **“운행 추가”** → “기존 운행 열기”(운행 폴더 또는 Planner 패키지) 또는 “새 운행을 수동으로 만들기”.
+2. **“운행 추가”** → “Planner 패키지 열기”(ZIP 파일), “기존 운행 열기”(운행 폴더) 또는 “새 운행을 수동으로 만들기”.
 3. **“운전자 연결하기”** → “이 컴퓨터”, “같은 Wi-Fi 네트워크” 또는 “어디서나 인터넷으로”.
 4. **“다음 단계”** 영역의 링크를 운전자에게 전달합니다: “열기” 또는 “복사”.
 5. 운전자는 링크를 브라우저에서 열거나 Driver 앱에 붙여 넣습니다.
@@ -41,7 +41,9 @@
 - 주문 파일(JSON, 사람과 AI 공용) 또는 직접 입력; 적재 한도를 고려한 최대 3개의 경로안, 선택 후 운행에 반영; 입력 내용은 유지됩니다.
 - 경로 초안: 좌표로 지점 추가, 삭제, 순서 변경; 초안은 재시작 후에도 유지됩니다;
 - 직접 입력한 차량 제원으로 자체 Valhalla 서버를 통한 경로 미리보기와 도로선(모르는 값은 지어내지 않습니다);
-- 화물과 계획 근거를 담은 운행 패키지(ZIP, 스키마 1.4) 내보내기; 기존 파일은 덮어쓰지 않습니다.
+- 화물, 계획 근거, 거리와 시간을 담은 운행 패키지(ZIP, 스키마 1.5) 내보내기; 기존 파일은 덮어쓰지 않습니다;
+- 마지막 선택을 기억하는 목록에서 차량 유형 선택; 중량·팔레트·부피로 적재 한도 확인;
+- Google 지도에서 지점 붙여넣기(링크, 주소 또는 좌표); 경로를 Google 지도와 GraphHopper에서 열기; 거리와 시간 직접 입력.
 
 **운전자: 브라우저, Android, iPhone·iPad**
 - 경로와 지도, 지점 완료 표시, 미완료 지점 순서 변경;
@@ -60,7 +62,7 @@
 
 ## 지도와 경로
 
-Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 도로선에는 자체 Valhalla 서버가 필요합니다. 없어도 운행은 작동하며 도로선만 표시되지 않습니다.
+Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 도로선에는 자체 Valhalla 서버가 필요합니다. 없어도 운행은 작동하며 도로선만 표시되지 않습니다. Planner의 외부 서비스 버튼은 누를 때에만 경로 좌표를 보냅니다. Google 지도 짧은 링크는 지점을 알기 위해 Google에서 엽니다.
 
 ## 언어
 
