@@ -8,11 +8,12 @@ use crate::i18n::{ControlStrings, UiLocale, localize_problem, strings};
 use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput,
     CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint,
-    DashboardVehicleRoutingProfile, ListenerMode, OpenPackageInput, OpenedPackage,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
+    DashboardVehicleRoutingProfile, DispatchFiguresInput, ListenerMode, OpenPackageInput,
+    OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
     RoutingAvailabilityState, RoutingProbeResult, RoutingTollPreference, SaveDocumentInput,
     SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
-    UpdateSessionMetadataInput, format_file_size, is_supported_max_speed_kmh, point_label,
+    UpdateSessionMetadataInput, format_file_size, is_supported_max_speed_kmh, parse_figures,
+    point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -456,6 +457,38 @@ fn submit_reorder(
     });
 }
 
+fn submit_figures(
+    input: DispatchFiguresInput,
+    dashboard: RwSignal<Option<TripDashboard>>,
+    message: RwSignal<String>,
+    error: RwSignal<bool>,
+    locale: RwSignal<UiLocale>,
+) {
+    spawn_local(async move {
+        match invoke::<TripDashboard, _>("set_trip_figures", &serde_json::json!({ "input": input }))
+            .await
+        {
+            Ok(current) => {
+                dashboard.set(Some(current));
+                message.set(strings(locale.get_untracked()).figures_saved.to_owned());
+                error.set(false);
+            }
+            Err(problem) => {
+                message.set(localize_problem(locale.get_untracked(), &problem));
+                error.set(true);
+            }
+        }
+    });
+}
+
+fn km_text(meters: u32) -> String {
+    format!("{:.1}", f64::from(meters) / 1000.0)
+}
+
+fn time_text(minutes: u32) -> String {
+    format!("{}:{:02}", minutes / 60, minutes % 60)
+}
+
 fn submit_session_metadata(
     input: UpdateSessionMetadataInput,
     status: RwSignal<Option<ControlUiStatus>>,
@@ -896,6 +929,59 @@ fn ControlApp() -> impl IntoView {
             cargo_control_set_interval(refresh.as_ref().unchecked_ref::<js_sys::Function>(), 2_000);
         refresh.forget();
     });
+
+    let figure_km = RwSignal::new(String::new());
+    let figure_time = RwSignal::new(String::new());
+    // Changes only with another trip or other saved figures, not on every refresh,
+    // so that typing is not overwritten.
+    let saved_figures = Memo::new(move |_| {
+        dashboard.with(|current| {
+            current.as_ref().map(|trip| {
+                (
+                    trip.trip_id.clone(),
+                    trip.trip_version,
+                    trip.dispatch_figures.and_then(|figures| figures.distance_m),
+                    trip.dispatch_figures
+                        .and_then(|figures| figures.drive_minutes),
+                )
+            })
+        })
+    });
+    Effect::new(move |_| {
+        let saved = saved_figures.get();
+        let (distance, minutes) = saved.map_or((None, None), |(_, _, km, time)| (km, time));
+        figure_km.set(distance.map(km_text).unwrap_or_default());
+        figure_time.set(minutes.map(time_text).unwrap_or_default());
+    });
+    let save_figures = move |_: leptos::ev::MouseEvent| {
+        let Some((based_on_version, based_on_revision)) = dashboard.with_untracked(|current| {
+            current
+                .as_ref()
+                .map(|trip| (trip.trip_version, trip.local_route_revision))
+        }) else {
+            return;
+        };
+        let Some((distance_m, drive_minutes)) =
+            parse_figures(&figure_km.get_untracked(), &figure_time.get_untracked())
+        else {
+            message.set(strings(locale.get_untracked()).figures_invalid.to_owned());
+            error.set(true);
+            return;
+        };
+        submit_figures(
+            DispatchFiguresInput {
+                token: selected_token.get_untracked(),
+                based_on_version,
+                based_on_revision,
+                distance_m,
+                drive_minutes,
+            },
+            dashboard,
+            message,
+            error,
+            locale,
+        );
+    };
 
     Effect::new(move |_| {
         if let Some(current) = dashboard.get()
@@ -2552,6 +2638,25 @@ fn ControlApp() -> impl IntoView {
                 <div class="actions">
                     <button type="button" on:click=refresh_dashboard>{move || strings(locale.get()).refresh}</button>
                 </div>
+                <details class="trip-figures" hidden=move || dashboard.with(Option::is_none)>
+                    <summary>{move || strings(locale.get()).figures_edit}</summary>
+                    <label>
+                        {move || strings(locale.get()).figures_km}
+                        <input type="text" inputmode="decimal"
+                            prop:value=move || figure_km.get()
+                            on:input=move |event| figure_km.set(event_target_value(&event))
+                        />
+                    </label>
+                    <label>
+                        {move || strings(locale.get()).figures_time}
+                        <input type="text" placeholder="9:15"
+                            prop:value=move || figure_time.get()
+                            on:input=move |event| figure_time.set(event_target_value(&event))
+                        />
+                    </label>
+                    <button type="button" on:click=save_figures>{move || strings(locale.get()).figures_save}</button>
+                    <p class="note">{move || strings(locale.get()).figures_hint}</p>
+                </details>
                 {move || dashboard.get().map(|trip| {
                     let revision = trip.local_route_revision;
                     let open_points = trip
@@ -2566,6 +2671,7 @@ fn ControlApp() -> impl IntoView {
                     let location = trip.latest_location.clone();
                     let planning_basis = trip.planning_basis.clone();
                     let planning_basis_missing = planning_basis.is_none();
+                    let dispatch_figures = trip.dispatch_figures;
                     let actual_context = trip.actual_context.clone();
                     let actual_device = actual_context
                         .endpoint_label
@@ -2666,6 +2772,26 @@ fn ControlApp() -> impl IntoView {
                                                 />
                                             </div>
                                         }
+                                    })}
+                                    {dispatch_figures.map(|figures| view! {
+                                        <div class="dispatch-figures">
+                                            <h4>{move || strings(locale.get()).figures_corrected}</h4>
+                                            {figures.distance_m.map(|meters| view! {
+                                                <p>
+                                                    <strong>{move || format!("{}: ", strings(locale.get()).figures_distance)}</strong>
+                                                    {format!("{} km", km_text(meters))}
+                                                </p>
+                                            })}
+                                            {figures.drive_minutes.map(|minutes| view! {
+                                                <p>
+                                                    <strong>{move || format!("{}: ", strings(locale.get()).figures_drive_time)}</strong>
+                                                    {time_text(minutes)}
+                                                </p>
+                                            })}
+                                            {figures.order_changed.then(|| view! {
+                                                <p class="note">{move || strings(locale.get()).figures_order_changed}</p>
+                                            })}
+                                        </div>
                                     })}
                                     {planning_basis_missing.then(|| view! {
                                         <p class="note">{move || strings(locale.get()).not_specified}</p>

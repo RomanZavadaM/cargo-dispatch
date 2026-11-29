@@ -20,8 +20,8 @@ use cargo_dispatch_geo::{
     valhalla_http::{ValhallaHttpClient, ValhallaHttpError, ValhallaRuntimeConfig},
 };
 use cargo_dispatch_trip_files::{
-    ActiveTripSessionMetadata, DocumentDirection, DocumentStoreDraft, DriverLocationSample,
-    StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
+    ActiveTripSessionMetadata, DispatchFigures, DocumentDirection, DocumentStoreDraft,
+    DriverLocationSample, StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
 };
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
@@ -1520,6 +1520,28 @@ impl ControlBrowserState {
             .lock()
             .map_err(|_| io::Error::other("trip state unavailable"))?;
         Ok(trip.planning_basis().cloned())
+    }
+
+    pub fn session_dispatch_figures(&self, token: &str) -> io::Result<Option<DispatchFigures>> {
+        let trip = self.shared_trip(token)?;
+        let trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        Ok(trip.dispatch_figures())
+    }
+
+    pub fn set_session_dispatch_figures(
+        &self,
+        token: &str,
+        plan_version: u64,
+        figures: Option<DispatchFigures>,
+    ) -> io::Result<DriverTripSnapshot> {
+        let trip = self.shared_trip(token)?;
+        let mut trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        trip.set_dispatch_figures(plan_version, figures)?;
+        Ok(snapshot(&trip))
     }
 
     pub fn set_session_metadata(

@@ -8,14 +8,15 @@ use cargo_dispatch_contracts::{
 use cargo_dispatch_control_gateway_client::{ControlGatewayClient, GatewayRelayConfig};
 use cargo_dispatch_control_ui_contracts::{
     ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput, DashboardActualContext,
-    DashboardDocument, DashboardDocumentDirection, DashboardLocation, DashboardNavigation,
-    DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint, DashboardRoadGeometry,
-    DashboardRoadGeometryPoint, DashboardRoutingIdentity, DashboardVehicleRoutingProfile,
-    GatewayStatus, ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
-    RoutingAvailabilityState, RoutingProbeResult, RoutingStatus, RoutingTollPreference,
-    SaveDocumentInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput,
-    TripDashboard, UpdateRoutingContextInput, UpdateSessionMetadataInput,
+    DashboardDispatchFigures, DashboardDocument, DashboardDocumentDirection, DashboardLocation,
+    DashboardNavigation, DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint,
+    DashboardRoadGeometry, DashboardRoadGeometryPoint, DashboardRoutingIdentity,
+    DashboardVehicleRoutingProfile, DispatchFiguresInput, GatewayStatus, ListenerMode,
+    ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile,
+    RegisterTripInput, ReorderRouteInput, RoutingAvailabilityState, RoutingProbeResult,
+    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SessionInput, SessionStatus,
+    StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
+    UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
@@ -273,6 +274,7 @@ fn dashboard(
         .collect::<Result<Vec<_>, String>>()?;
 
     Ok(TripDashboard {
+        dispatch_figures: None,
         trip_id: snapshot.trip_id,
         trip_version: snapshot.trip_version,
         local_route_revision: snapshot.local_route_revision,
@@ -1001,12 +1003,22 @@ impl DesktopControlService {
             .browser
             .session_active_routing_profile(token)
             .map_err(|error| format!("Не вдалося прочитати routing context рейсу: {error}"))?;
-        dashboard(
+        let figures = self
+            .browser
+            .session_dispatch_figures(token)
+            .map_err(|error| format!("Не вдалося прочитати кілометри й час рейсу: {error}"))?;
+        let mut view = dashboard(
             snapshot,
             planning_basis,
             actual_context,
             active_routing_profile,
-        )
+        )?;
+        view.dispatch_figures = figures.map(|figures| DashboardDispatchFigures {
+            distance_m: figures.distance_m,
+            drive_minutes: figures.drive_minutes,
+            order_changed: figures.route_revision != view.local_route_revision,
+        });
+        Ok(view)
     }
 
     fn dashboard(&self, token: &str) -> Result<TripDashboard, String> {
@@ -1051,6 +1063,28 @@ impl DesktopControlService {
             .await
             .map_err(|error| format!("Control не прийняв нову черговість: {error}"))?;
         self.dashboard_from_snapshot(&input.token, outcome.snapshot)
+    }
+
+    fn set_figures(&self, input: DispatchFiguresInput) -> Result<TripDashboard, String> {
+        let figures = (input.distance_m.is_some() || input.drive_minutes.is_some()).then_some(
+            cargo_dispatch_trip_files::DispatchFigures {
+                distance_m: input.distance_m,
+                drive_minutes: input.drive_minutes,
+                route_revision: input.based_on_revision,
+            },
+        );
+        let snapshot = self
+            .browser
+            .set_session_dispatch_figures(&input.token, input.based_on_version, figures)
+            .map_err(|error| {
+                if error.to_string() == "stale plan version" {
+                    "Рейс отримав нову версію плану. Перегляньте її й внесіть значення ще раз."
+                        .to_owned()
+                } else {
+                    format!("Control не зберіг кілометри й час: {error}")
+                }
+            })?;
+        self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
     async fn add_operator_document(
@@ -1220,6 +1254,14 @@ async fn reorder_trip_route(
     state: State<'_, DesktopControlService>,
 ) -> Result<TripDashboard, String> {
     state.reorder_route(input).await
+}
+
+#[tauri::command]
+fn set_trip_figures(
+    input: DispatchFiguresInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<TripDashboard, String> {
+    state.set_figures(input)
 }
 
 #[tauri::command]
@@ -1412,6 +1454,7 @@ pub fn run() {
             save_session_document,
             trip_dashboard,
             reorder_trip_route,
+            set_trip_figures,
             update_routing_context,
             send_operator_document,
         ])
@@ -1648,6 +1691,35 @@ mod tests {
         let dashboard = service.dashboard(&token).expect("dashboard");
         assert_eq!(dashboard.trip_version, 2);
         assert_eq!(dashboard.points[0].title, "Warehouse, gate 2");
+
+        let figures = |version: u64, distance_m: Option<u32>| DispatchFiguresInput {
+            token: token.clone(),
+            based_on_version: version,
+            based_on_revision: 0,
+            distance_m,
+            drive_minutes: None,
+        };
+        let outdated = service
+            .set_figures(figures(1, Some(1_000)))
+            .expect_err("figures for an older plan are refused");
+        assert!(outdated.contains("нову версію плану"), "{outdated}");
+        let corrected = service
+            .set_figures(figures(2, Some(512_500)))
+            .expect("figures");
+        let shown = corrected.dispatch_figures.expect("shown");
+        assert_eq!(
+            (shown.distance_m, shown.order_changed),
+            (Some(512_500), false)
+        );
+        assert_eq!(
+            service
+                .dashboard(&token)
+                .expect("dashboard")
+                .dispatch_figures,
+            Some(shown)
+        );
+        let removed = service.set_figures(figures(2, None)).expect("removed");
+        assert!(removed.dispatch_figures.is_none());
 
         let stale = service
             .open_package(first, token.clone())

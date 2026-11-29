@@ -1029,6 +1029,17 @@ pub fn package_header(package: &Path) -> io::Result<TripPackageHeader> {
     Ok(read_package(package)?.candidate()?.header)
 }
 
+/// Kilometres and driving time the dispatcher entered in Control. They stand
+/// beside the planning basis of the package, which stays as Planner saved it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DispatchFigures {
+    pub distance_m: Option<u32>,
+    pub drive_minutes: Option<u32>,
+    /// The local route revision the dispatcher saw when entering them.
+    pub route_revision: u64,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 enum Change {
     Import(Box<Manifest>),
@@ -1044,6 +1055,7 @@ enum Change {
     DriverLocation(DriverLocationSample),
     SessionMetadata(SessionMetadataFile),
     ActiveRoutingProfile(Option<VehicleRoutingProfile>),
+    DispatchFigures(Option<DispatchFigures>),
 }
 
 struct ApplyAux<'a> {
@@ -1051,6 +1063,7 @@ struct ApplyAux<'a> {
     routing_profile: &'a mut Option<VehicleRoutingProfile>,
     active_routing_profile: &'a mut Option<VehicleRoutingProfile>,
     session_metadata: &'a mut ActiveTripSessionMetadata,
+    dispatch_figures: &'a mut Option<DispatchFigures>,
 }
 
 fn apply(
@@ -1066,6 +1079,7 @@ fn apply(
         routing_profile,
         active_routing_profile,
         session_metadata,
+        dispatch_figures,
     } = aux;
     match event {
         Change::Import(m) => {
@@ -1076,6 +1090,10 @@ fn apply(
             let incoming_basis = m.validated_planning_basis(&route_points)?;
             let incoming_profile = m.validated_routing_profile()?;
             let result = reg.import(m.candidate()?).map_err(invalid)?;
+            // A newer plan replaces what was corrected for the older one.
+            if matches!(result, ImportResult::AppliedNewerVersion { .. }) {
+                *dispatch_figures = None;
+            }
             if matches!(
                 result,
                 ImportResult::AppliedFirstVersion
@@ -1184,6 +1202,18 @@ fn apply(
                     RouteGeometryUpdateError::InvalidGeometry(error) => invalid(error),
                 })?;
         }
+        Change::DispatchFigures(figures) => {
+            let current = reg.get(trip).ok_or_else(|| invalid("missing trip"))?;
+            if let Some(figures) = figures
+                && (figures.distance_m == Some(0)
+                    || figures.drive_minutes == Some(0)
+                    || (figures.distance_m.is_none() && figures.drive_minutes.is_none())
+                    || figures.route_revision > current.local_route_revision)
+            {
+                return Err(invalid("invalid dispatcher figures"));
+            }
+            *dispatch_figures = *figures;
+        }
     }
     Ok(())
 }
@@ -1199,6 +1229,7 @@ pub struct TripFolder {
     active_routing_profile: Option<VehicleRoutingProfile>,
     session_metadata: ActiveTripSessionMetadata,
     documents: std::collections::BTreeMap<DocumentId, StoredDocument>,
+    dispatch_figures: Option<DispatchFigures>,
     locations: Vec<DriverLocationSample>,
 }
 
@@ -1222,6 +1253,7 @@ impl TripFolder {
             routing_profile: None,
             active_routing_profile: None,
             session_metadata: ActiveTripSessionMetadata::default(),
+            dispatch_figures: None,
             documents: std::collections::BTreeMap::new(),
             locations: Vec::new(),
         };
@@ -1239,6 +1271,7 @@ impl TripFolder {
                     routing_profile: &mut this.routing_profile,
                     active_routing_profile: &mut this.active_routing_profile,
                     session_metadata: &mut this.session_metadata,
+                    dispatch_figures: &mut this.dispatch_figures,
                 },
                 &mut this.documents,
                 &mut this.locations,
@@ -1440,6 +1473,7 @@ impl TripFolder {
         let mut updated_routing_profile = self.routing_profile.clone();
         let mut updated_active_routing_profile = self.active_routing_profile.clone();
         let mut updated_session_metadata = self.session_metadata.clone();
+        let mut updated_dispatch_figures = self.dispatch_figures;
         let mut updated_documents = self.documents.clone();
         let mut updated_locations = self.locations.clone();
         let is_import = matches!(&event, Change::Import(_));
@@ -1450,6 +1484,7 @@ impl TripFolder {
                 routing_profile: &mut updated_routing_profile,
                 active_routing_profile: &mut updated_active_routing_profile,
                 session_metadata: &mut updated_session_metadata,
+                dispatch_figures: &mut updated_dispatch_figures,
             },
             &mut updated_documents,
             &mut updated_locations,
@@ -1462,6 +1497,7 @@ impl TripFolder {
             && updated_routing_profile == self.routing_profile
             && updated_active_routing_profile == self.active_routing_profile
             && updated_session_metadata == self.session_metadata
+            && updated_dispatch_figures == self.dispatch_figures
             && updated_documents == self.documents
             && updated_locations == self.locations
         {
@@ -1479,6 +1515,7 @@ impl TripFolder {
         self.routing_profile = updated_routing_profile;
         self.active_routing_profile = updated_active_routing_profile;
         self.session_metadata = updated_session_metadata;
+        self.dispatch_figures = updated_dispatch_figures;
         self.documents = updated_documents;
         self.locations = updated_locations;
         if is_import && registry_changed {
@@ -1551,6 +1588,31 @@ impl TripFolder {
             return Ok(());
         }
         self.record(Change::ActiveRoutingProfile(profile))
+    }
+
+    #[must_use]
+    pub const fn dispatch_figures(&self) -> Option<DispatchFigures> {
+        self.dispatch_figures
+    }
+
+    /// Keeps the dispatcher's figures for the plan version they were entered
+    /// for; `None` returns to the values of the plan.
+    pub fn set_dispatch_figures(
+        &mut self,
+        plan_version: u64,
+        figures: Option<DispatchFigures>,
+    ) -> io::Result<()> {
+        if self.state().current_version.get() != plan_version {
+            // The service recognises this text, so it is kept as written.
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "stale plan version",
+            ));
+        }
+        if self.dispatch_figures == figures {
+            return Ok(());
+        }
+        self.record(Change::DispatchFigures(figures))
     }
 
     pub fn set_session_metadata(&mut self, metadata: ActiveTripSessionMetadata) -> io::Result<()> {
@@ -2292,6 +2354,89 @@ mod tests {
         drop(imported);
         let reopened = TripFolder::open(&folder, trip)?;
         assert_eq!(reopened.planning_basis(), Some(&basis));
+        Ok(())
+    }
+
+    #[test]
+    fn dispatcher_figures_are_durable_and_a_newer_plan_drops_them() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let trip = TripId::from_bytes([61; 16]).map_err(invalid)?;
+        let point = TripRoutePoint {
+            point_id: PointId::from_bytes([62; 16]).map_err(invalid)?,
+            sequence: 1,
+            kind: TripPointKind::Load,
+            title: "Synthetic point".to_owned(),
+            navigation: None,
+        };
+        let folder_path = dir.path().join("trip");
+        let mut folder = TripFolder::create_manual(
+            &folder_path,
+            ManualTripCreateDraft {
+                trip_id: trip,
+                route_points: vec![point.clone()],
+                planning_basis: None,
+            },
+        )?;
+        let figures = DispatchFigures {
+            distance_m: Some(512_500),
+            drive_minutes: None,
+            route_revision: 0,
+        };
+        assert!(folder.set_dispatch_figures(2, Some(figures)).is_err());
+        for refused in [
+            DispatchFigures {
+                distance_m: None,
+                ..figures
+            },
+            DispatchFigures {
+                distance_m: Some(0),
+                ..figures
+            },
+            DispatchFigures {
+                route_revision: 1,
+                ..figures
+            },
+        ] {
+            assert!(folder.set_dispatch_figures(1, Some(refused)).is_err());
+        }
+        folder.set_dispatch_figures(1, Some(figures))?;
+        let mut reopened = TripFolder::open(&folder_path, trip)?;
+        assert_eq!(reopened.dispatch_figures(), Some(figures));
+        reopened.set_dispatch_figures(1, None)?;
+        assert_eq!(
+            TripFolder::open(&folder_path, trip)?.dispatch_figures(),
+            None
+        );
+        reopened.set_dispatch_figures(1, Some(figures))?;
+
+        let draft = PlannerTripExportDraft {
+            header: TripPackageHeader::new(
+                trip,
+                TripVersion::new(2).map_err(invalid)?,
+                Some(TripVersion::new(1).map_err(invalid)?),
+            )
+            .map_err(invalid)?,
+            working_route_id: WorkingRouteId::from_bytes([63; 16]).map_err(invalid)?,
+            working_route_revision: 2,
+            created_at_unix_ms: 2,
+            created_by: OperatorId::from_bytes([64; 16]).map_err(invalid)?,
+            ordered_point_ids: vec![point.point_id],
+            planning_basis: Some(TripPlanningBasis {
+                vehicle_type: "synthetic truck".to_owned(),
+                cargos: Vec::new(),
+                route_estimate: None,
+            }),
+            routing_profile: None,
+            route_geometry: None,
+        };
+        let package = dir.path().join("second.zip");
+        export_package(&package, &draft, &[point])?;
+        reopened.apply_package(&package)?;
+        assert_eq!(reopened.dispatch_figures(), None);
+        assert_eq!(
+            TripFolder::open(&folder_path, trip)?.dispatch_figures(),
+            None
+        );
         Ok(())
     }
 
