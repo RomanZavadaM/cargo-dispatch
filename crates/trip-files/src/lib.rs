@@ -1603,7 +1603,11 @@ impl TripFolder {
         figures: Option<DispatchFigures>,
     ) -> io::Result<()> {
         if self.state().current_version.get() != plan_version {
-            return Err(invalid("stale plan version"));
+            // The service recognises this text, so it is kept as written.
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "stale plan version",
+            ));
         }
         if self.dispatch_figures == figures {
             return Ok(());
