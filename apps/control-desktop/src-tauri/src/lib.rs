@@ -8,14 +8,15 @@ use cargo_dispatch_contracts::{
 use cargo_dispatch_control_gateway_client::{ControlGatewayClient, GatewayRelayConfig};
 use cargo_dispatch_control_ui_contracts::{
     ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput, DashboardActualContext,
-    DashboardDocument, DashboardDocumentDirection, DashboardLocation, DashboardNavigation,
-    DashboardDispatchFigures, DashboardPlanningBasis, DashboardPlanningCargo, DispatchFiguresInput, DashboardPoint, DashboardRoadGeometry,
-    DashboardRoadGeometryPoint, DashboardRoutingIdentity, DashboardVehicleRoutingProfile,
-    GatewayStatus, ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
-    RoutingAvailabilityState, RoutingProbeResult, RoutingStatus, RoutingTollPreference,
-    SaveDocumentInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput,
-    TripDashboard, UpdateRoutingContextInput, UpdateSessionMetadataInput,
+    DashboardDispatchFigures, DashboardDocument, DashboardDocumentDirection, DashboardLocation,
+    DashboardNavigation, DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint,
+    DashboardRoadGeometry, DashboardRoadGeometryPoint, DashboardRoutingIdentity,
+    DashboardVehicleRoutingProfile, DispatchFiguresInput, GatewayStatus, ListenerMode,
+    ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile,
+    RegisterTripInput, ReorderRouteInput, RoutingAvailabilityState, RoutingProbeResult,
+    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SessionInput, SessionStatus,
+    StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
+    UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
@@ -1711,7 +1712,10 @@ mod tests {
             (Some(512_500), false)
         );
         assert_eq!(
-            service.dashboard(&token).expect("dashboard").dispatch_figures,
+            service
+                .dashboard(&token)
+                .expect("dashboard")
+                .dispatch_figures,
             Some(shown)
         );
         let removed = service.set_figures(figures(2, None)).expect("removed");

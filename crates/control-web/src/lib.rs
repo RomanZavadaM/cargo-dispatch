@@ -20,9 +20,8 @@ use cargo_dispatch_geo::{
     valhalla_http::{ValhallaHttpClient, ValhallaHttpError, ValhallaRuntimeConfig},
 };
 use cargo_dispatch_trip_files::{
-    DispatchFigures,
-    ActiveTripSessionMetadata, DocumentDirection, DocumentStoreDraft, DriverLocationSample,
-    StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
+    ActiveTripSessionMetadata, DispatchFigures, DocumentDirection, DocumentStoreDraft,
+    DriverLocationSample, StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
 };
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};

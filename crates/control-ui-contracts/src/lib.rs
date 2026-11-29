@@ -342,7 +342,10 @@ pub struct DispatchFiguresInput {
 /// `9:15`. An empty field gives no value; `None` means a field cannot be read.
 #[must_use]
 pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>, Option<u32>)> {
-    let plain: String = distance_km.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let plain: String = distance_km
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
     let distance = if plain.is_empty() {
         None
     } else {

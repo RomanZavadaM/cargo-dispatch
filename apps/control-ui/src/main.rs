@@ -9,8 +9,7 @@ use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput,
     CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint,
     DashboardVehicleRoutingProfile, DispatchFiguresInput, ListenerMode, OpenPackageInput,
-    OpenedPackage,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
+    OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
     RoutingAvailabilityState, RoutingProbeResult, RoutingTollPreference, SaveDocumentInput,
     SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
     UpdateSessionMetadataInput, format_file_size, is_supported_max_speed_kmh, parse_figures,
@@ -941,8 +940,7 @@ fn ControlApp() -> impl IntoView {
                 (
                     trip.trip_id.clone(),
                     trip.trip_version,
-                    trip.dispatch_figures
-                        .and_then(|figures| figures.distance_m),
+                    trip.dispatch_figures.and_then(|figures| figures.distance_m),
                     trip.dispatch_figures
                         .and_then(|figures| figures.drive_minutes),
                 )
