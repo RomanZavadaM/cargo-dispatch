@@ -319,12 +319,65 @@ pub struct DashboardActualContext {
     pub routing_profile: Option<DashboardVehicleRoutingProfile>,
 }
 
+/// Distance and driving time the dispatcher entered for this trip.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DashboardDispatchFigures {
+    pub distance_m: Option<u32>,
+    pub drive_minutes: Option<u32>,
+    /// The order of stops changed after the figures were entered.
+    pub order_changed: bool,
+}
+
+/// Both values empty remove the dispatcher's figures.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DispatchFiguresInput {
+    pub token: String,
+    pub based_on_version: u64,
+    pub based_on_revision: u64,
+    pub distance_m: Option<u32>,
+    pub drive_minutes: Option<u32>,
+}
+
+/// Reads the two fields as typed: kilometres with a comma or a point, time as
+/// `9:15`. An empty field gives no value; `None` means a field cannot be read.
+#[must_use]
+pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>, Option<u32>)> {
+    let plain: String = distance_km.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let distance = if plain.is_empty() {
+        None
+    } else {
+        let km: f64 = plain.replace(',', ".").parse().ok()?;
+        if !(0.001..=100_000.0).contains(&km) {
+            return None;
+        }
+        // Within the checked range the metres fit into u32.
+        Some((km * 1000.0).round() as u32)
+    };
+    let time = drive_time.trim();
+    let minutes = if time.is_empty() {
+        None
+    } else {
+        let (hours, minutes) = time.split_once(':')?;
+        let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        if !digits(hours) || !digits(minutes) || hours.len() > 4 || minutes.len() != 2 {
+            return None;
+        }
+        let (hours, minutes): (u32, u32) = (hours.parse().ok()?, minutes.parse().ok()?);
+        if minutes >= 60 || (hours == 0 && minutes == 0) {
+            return None;
+        }
+        Some(hours * 60 + minutes)
+    };
+    Some((distance, minutes))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TripDashboard {
     pub trip_id: String,
     pub trip_version: u64,
     pub local_route_revision: u64,
     pub planning_basis: Option<DashboardPlanningBasis>,
+    pub dispatch_figures: Option<DashboardDispatchFigures>,
     pub actual_context: DashboardActualContext,
     pub points: Vec<DashboardPoint>,
     pub road_geometry: Option<DashboardRoadGeometry>,
@@ -588,5 +641,26 @@ mod tests {
         }];
         assert_eq!(point_label(&points, "51515151"), "2. Depot");
         assert_eq!(point_label(&points, "ffff"), "ffff");
+    }
+
+    #[test]
+    fn figures_are_read_as_typed_and_empty_fields_stay_empty() {
+        assert_eq!(
+            parse_figures(" 1 512,5 ", "9:15"),
+            Some((Some(1_512_500), Some(555)))
+        );
+        assert_eq!(parse_figures("", " "), Some((None, None)));
+        assert_eq!(parse_figures("80", ""), Some((Some(80_000), None)));
+        for (km, time) in [
+            ("0", ""),
+            ("-1", ""),
+            ("abc", ""),
+            ("", "9"),
+            ("", "9:5"),
+            ("", "9:60"),
+            ("", "0:00"),
+        ] {
+            assert_eq!(parse_figures(km, time), None, "{km} {time}");
+        }
     }
 }

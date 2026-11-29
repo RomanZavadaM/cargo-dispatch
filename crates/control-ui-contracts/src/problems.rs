@@ -25,12 +25,15 @@ pub enum ProblemKind {
     Window,
     Package,
     PackageVersion,
+    PlanChanged,
 }
 
 /// Fragments of service messages. The first match wins.
 const FRAGMENTS: &[(&str, ProblemKind)] = &[
     ("запам'ятати рейси", ProblemKind::TripData),
     ("версія пакета", ProblemKind::PackageVersion),
+    ("нову версію плану", ProblemKind::PlanChanged),
+    ("кілометри й час", ProblemKind::TripData),
     ("пакет", ProblemKind::Package),
     ("Некоректна LAN-адреса", ProblemKind::Sharing),
     ("Некоректні налаштування Gateway", ProblemKind::Gateway),
@@ -257,6 +260,16 @@ fn texts(kind: ProblemKind) -> [&'static str; 8] {
             "이 패키지 버전은 사용할 수 없습니다. 먼저 버전 1을 여세요. 현재보다 오래된 버전은 받지 않습니다.",
             "この版は使えません。先に版1を開いてください。現在より古い版は受け付けません。",
             "该行程包版本无法使用：请先打开版本 1；不接受比现有更旧的版本。",
+        ],
+        ProblemKind::PlanChanged => [
+            "Рейс отримав нову версію плану. Перегляньте її й внесіть значення ще раз.",
+            "The trip received a newer plan. Check it and enter the values again.",
+            "Die Tour hat einen neueren Plan erhalten. Prüfen Sie ihn und geben Sie die Werte erneut ein.",
+            "Le trajet a reçu un plan plus récent. Vérifiez-le et saisissez à nouveau les valeurs.",
+            "El viaje recibió un plan más reciente. Revíselo e introduzca los valores de nuevo.",
+            "운행에 새 계획이 적용되었습니다. 확인한 뒤 값을 다시 입력하세요.",
+            "運行に新しい計画が適用されました。確認してから値をもう一度入力してください。",
+            "该行程已收到更新的计划。请查看后重新输入数值。",
         ],
         ProblemKind::Window => [
             "Не вдалося відкрити чи показати вікно рейсу.",
