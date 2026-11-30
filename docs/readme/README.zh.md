@@ -4,7 +4,7 @@
 
 货运车队调度系统：规划行程、交付执行、与司机保持联系，并记录实际情况。主要开发语言为 **Rust**。
 
-**稳定版本：[v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
+**稳定版本：[v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
 
 ## 组成
 
@@ -37,6 +37,7 @@
 - 自动识别本机在局域网中的地址；切换连接方式无需手动关闭；
 - 错误提示使用界面语言；位置时间、文件大小和地点名称以易懂方式显示。
 - 调度员可修改未完成的停靠点、添加新点，并填写行程里程和时间。
+- 从其他服务的 GPX 文件为当前行程载入道路线。
 
 **Planner**
 - 订单文件（JSON，人与 AI 通用）或手动录入；按载量给出最多三个路线方案，选定后生成行程；输入内容重启后保留。
@@ -44,6 +45,7 @@
 - 导出包含货物、计划依据、里程和时间的行程包（ZIP，架构 1.5）；从不覆盖已有文件；
 - 从记住上次选择的列表中选车型；按重量、托盘和容积检查载量；
 - 从 Google 地图粘贴地点（链接、网址或坐标）；路线可在 Google 地图和 GraphHopper 中打开；公里数和时间可手动填写。
+- 从 GPX 文件取路线：地图上显示线条，公里数取自文件，线条写入行程包。
 
 **司机：浏览器、Android、iPhone 和 iPad**
 - 路线和地图、标记地点完成、调整未完成地点顺序；

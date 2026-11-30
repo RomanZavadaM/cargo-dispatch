@@ -4,7 +4,7 @@
 
 Régulation d'une flotte de fret : planifier un trajet, le confier à l'exécution, rester en contact avec le conducteur et consigner ce qui s'est réellement passé. Le langage principal de développement est **Rust**.
 
-**Version stable : [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Version stable : [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Composants
 
@@ -37,6 +37,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - trouve lui-même l'adresse de l'ordinateur sur le réseau local ; le mode de liaison change sans arrêt manuel;
 - messages d'erreur dans la langue de l'interface ; heure de position, taille de fichier et nom du point en clair.
 - le répartiteur modifie les points ouverts, en ajoute et saisit les kilomètres et le temps du trajet.
+- tracé routier du trajet en cours depuis un fichier GPX d'un autre service.
 
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
@@ -44,6 +45,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - export d'un paquet de trajet (ZIP, schéma 1.5) avec les marchandises, la base de planification, la distance et le temps ; un fichier existant n'est jamais écrasé ;
 - type de véhicule choisi dans une liste qui retient le dernier choix ; capacité vérifiée en masse, palettes et volume ;
 - point collé depuis Google Maps (lien, adresse ou coordonnées) ; l'itinéraire s'ouvre dans Google Maps et GraphHopper ; kilomètres et temps saisis à la main.
+- itinéraire depuis un fichier GPX : tracé sur la carte, kilomètres du fichier, tracé dans le paquet de trajet.
 
 **Conducteur : navigateur, Android, iPhone et iPad**
 - itinéraire et carte, point marqué comme fait, réordonnancement des points ouverts ;
