@@ -4,7 +4,7 @@
 
 Despacho de una flota de carga: planificar un viaje, entregarlo para su ejecución, mantener contacto con el conductor y registrar lo que realmente ocurrió. El lenguaje principal de desarrollo es **Rust**.
 
-**Versión estable: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Versión estable: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Componentes
 
@@ -36,6 +36,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 - archivos para el conductor; archivos, fotos y vídeos del conductor;
 - averigua por sí mismo la dirección del equipo en la red local; el modo de conexión cambia sin apagarlo a mano;
 - mensajes de error en el idioma de la interfaz; hora de la posición, tamaño del archivo y nombre del punto en lenguaje claro.
+- el despachador cambia los puntos abiertos, añade otros e introduce los kilómetros y el tiempo del viaje.
 
 **Planner**
 - archivo de pedidos (JSON, para personas e IA) o entrada manual; hasta tres variantes de ruta según la capacidad, elección y paso al viaje; lo escrito se conserva.

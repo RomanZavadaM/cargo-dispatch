@@ -4,7 +4,7 @@
 
 货运车队调度系统：规划行程、交付执行、与司机保持联系，并记录实际情况。主要开发语言为 **Rust**。
 
-**稳定版本：[v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
+**稳定版本：[v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
 
 ## 组成
 
@@ -36,6 +36,7 @@
 - 向司机发送文件；接收司机的文件、照片和视频；
 - 自动识别本机在局域网中的地址；切换连接方式无需手动关闭；
 - 错误提示使用界面语言；位置时间、文件大小和地点名称以易懂方式显示。
+- 调度员可修改未完成的停靠点、添加新点，并填写行程里程和时间。
 
 **Planner**
 - 订单文件（JSON，人与 AI 通用）或手动录入；按载量给出最多三个路线方案，选定后生成行程；输入内容重启后保留。

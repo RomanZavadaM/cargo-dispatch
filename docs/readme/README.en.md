@@ -4,7 +4,7 @@
 
 Dispatching for a cargo fleet: planning a trip, handing it over for execution, staying in touch with the driver, and recording what actually happened. The main development language is **Rust**.
 
-**Stable version: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stable version: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Components
 
@@ -36,6 +36,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - files to the driver; files, photos and videos from the driver;
 - finds the computer's local network address itself; the connection mode switches without stopping it by hand;
 - error messages in the interface language; position time, file size and stop name in plain words.
+- the dispatcher edits open stops, adds new ones and enters the trip's kilometres and time.
 
 **Planner**
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.

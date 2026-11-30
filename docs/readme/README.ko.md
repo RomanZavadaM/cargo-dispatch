@@ -4,7 +4,7 @@
 
 화물 차량 배차 시스템입니다. 운행을 계획하고, 실행에 넘기고, 운전자와 연락하며, 실제 진행 상황을 기록합니다. 주 개발 언어는 **Rust**입니다.
 
-**안정 버전: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
+**안정 버전: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
 
 ## 구성
 
@@ -36,6 +36,7 @@
 - 운전자에게 파일 전송; 운전자로부터 파일, 사진, 동영상 수신;
 - 로컬 네트워크의 컴퓨터 주소를 스스로 찾고, 연결 방식을 직접 끄지 않고 바꿀 수 있습니다;
 - 오류 메시지는 인터페이스 언어로 표시되며, 위치 시각·파일 크기·지점 이름을 알기 쉽게 보여 줍니다.
+- 배차 담당자가 미완료 지점을 수정하고 새 지점을 추가하며 운행의 거리와 시간을 입력합니다.
 
 **Planner**
 - 주문 파일(JSON, 사람과 AI 공용) 또는 직접 입력; 적재 한도를 고려한 최대 3개의 경로안, 선택 후 운행에 반영; 입력 내용은 유지됩니다.
