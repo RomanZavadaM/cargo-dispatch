@@ -4,7 +4,7 @@
 
 Dispatching for a cargo fleet: planning a trip, handing it over for execution, staying in touch with the driver, and recording what actually happened. The main development language is **Rust**.
 
-**Stable version: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stable version: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Components
 
@@ -37,6 +37,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - finds the computer's local network address itself; the connection mode switches without stopping it by hand;
 - error messages in the interface language; position time, file size and stop name in plain words.
 - the dispatcher edits open stops, adds new ones and enters the trip's kilometres and time.
+- a road line for the current trip from a GPX file of another service.
 
 **Planner**
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.
@@ -44,6 +45,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - export of a trip package (ZIP, schema 1.5) with cargo, planning basis, distance and time; an existing file is never overwritten;
 - vehicle type chosen from a list that remembers the last choice; capacity checked by weight, pallets and volume;
 - a point pasted from Google Maps (link, address or coordinates); the route opens in Google Maps and GraphHopper; kilometres and time can be entered by hand.
+- a route from a GPX file: the line on the map, kilometres from the file, the line in the trip package.
 
 **Driver: browser, Android, iPhone and iPad**
 - route and map, marking a stop as done, reordering open stops;

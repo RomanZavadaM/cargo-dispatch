@@ -4,7 +4,7 @@
 
 Disposition für eine Frachtflotte: Tour planen, zur Durchführung übergeben, mit dem Fahrer in Verbindung bleiben und den tatsächlichen Ablauf festhalten. Hauptentwicklungssprache ist **Rust**.
 
-**Stabile Version: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stabile Version: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Bestandteile
 
@@ -37,6 +37,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - ermittelt die Adresse des Computers im lokalen Netz selbst; die Verbindungsart lässt sich ohne manuelles Abschalten wechseln;
 - Fehlermeldungen in der Oberflächensprache; Positionszeit, Dateigröße und Punktname in Klartext.
 - der Disponent ändert offene Punkte, fügt neue hinzu und trägt Kilometer und Zeit der Tour ein.
+- Straßenlinie für die laufende Tour aus einer GPX-Datei eines anderen Dienstes.
 
 **Planner**
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.
@@ -44,6 +45,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - Export eines Tourpakets (ZIP, Schema 1.5) mit Ladung, Planungsgrundlage, Strecke und Zeit; eine vorhandene Datei wird nie überschrieben;
 - Fahrzeugtyp aus einer Liste, die die letzte Wahl behält; Kapazitätsprüfung nach Gewicht, Paletten und Volumen;
 - Punkt aus Google Maps einfügen (Link, Adresse oder Koordinaten); die Route öffnet in Google Maps und GraphHopper; Kilometer und Zeit lassen sich von Hand eintragen.
+- Route aus einer GPX-Datei: Linie auf der Karte, Kilometer aus der Datei, Linie im Tourpaket.
 
 **Fahrer: Browser, Android, iPhone und iPad**
 - Route und Karte, Punkt als erledigt markieren, offene Punkte umstellen;
