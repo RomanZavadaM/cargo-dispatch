@@ -54,23 +54,36 @@ for _ in $(seq 1 120); do
 done
 curl --fail --silent --show-error "$GATEWAY_ORIGIN/healthz" > "$RESULT_DIR/local-health.json"
 
-HOME="$PWD/$RESULT_DIR/cloudflared-home" \
-  "$RESULT_DIR/cloudflared" tunnel --no-autoupdate --url "$GATEWAY_ORIGIN" \
-  --loglevel info --logfile "$CLOUDFLARED_LOG" > "$CLOUDFLARED_STDOUT" 2>&1 &
-TUNNEL_PID=$!
-
+# The free temporary tunnel is often refused for a while (HTTP 429), so it is
+# asked again after a pause. Waits between the five attempts: 30, 60, 90, 120 s.
 GATEWAY_URL=""
-for _ in $(seq 1 240); do
-  GATEWAY_URL="$(grep -hEo 'https://[-a-z0-9]+\.trycloudflare\.com' "$CLOUDFLARED_LOG" "$CLOUDFLARED_STDOUT" 2>/dev/null | tail -n 1 || true)"
+for attempt in 1 2 3 4 5; do
+  : > "$CLOUDFLARED_LOG"
+  HOME="$PWD/$RESULT_DIR/cloudflared-home" \
+    "$RESULT_DIR/cloudflared" tunnel --no-autoupdate --url "$GATEWAY_ORIGIN" \
+    --loglevel info --logfile "$CLOUDFLARED_LOG" > "$CLOUDFLARED_STDOUT" 2>&1 &
+  TUNNEL_PID=$!
+
+  for _ in $(seq 1 240); do
+    # api.trycloudflare.com is the service that gives the address, not the address.
+    GATEWAY_URL="$(grep -hEo 'https://[-a-z0-9]+\.trycloudflare\.com' "$CLOUDFLARED_LOG" "$CLOUDFLARED_STDOUT" 2>/dev/null | grep -v '^https://api\.' | tail -n 1 || true)"
+    if [ -n "$GATEWAY_URL" ] || ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.5
+  done
   if [ -n "$GATEWAY_URL" ]; then
     break
   fi
-  if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
-    cat "$CLOUDFLARED_STDOUT"
-    cat "$CLOUDFLARED_LOG" 2>/dev/null || true
-    exit 1
+
+  echo "No public address on attempt $attempt."
+  cat "$CLOUDFLARED_STDOUT"
+  cat "$CLOUDFLARED_LOG" 2>/dev/null || true
+  kill "$TUNNEL_PID" 2>/dev/null || true
+  TUNNEL_PID=0
+  if [ "$attempt" -lt 5 ]; then
+    sleep $((attempt * 30))
   fi
-  sleep 0.5
 done
 test -n "$GATEWAY_URL"
 printf '%s\n' "$GATEWAY_URL" > "$RESULT_DIR/public-gateway-url.txt"

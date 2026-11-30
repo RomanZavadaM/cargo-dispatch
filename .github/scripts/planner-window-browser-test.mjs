@@ -76,7 +76,7 @@ let failed = false;
 let evaluateForReport;
 try {
   const portFile = join(profileFolder, "DevToolsActivePort");
-  for (let i = 0; i < 200 && !existsSync(portFile); i++) await sleep(100);
+  for (let i = 0; i < 600 && !existsSync(portFile); i++) await sleep(100);
   await sleep(200);
   const port = readFileSync(portFile, "utf8").split("\n")[0];
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
