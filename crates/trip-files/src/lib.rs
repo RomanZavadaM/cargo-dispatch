@@ -1867,6 +1867,7 @@ mod tests {
             operator: OperatorId::from_bytes([4; 16]).unwrap().as_bytes(),
             points: vec![decoded],
             planning_basis: None,
+            routing_profile: None,
             road_geometry: None,
         };
         let candidate = manifest.candidate()?;
