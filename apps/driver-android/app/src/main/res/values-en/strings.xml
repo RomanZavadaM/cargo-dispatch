@@ -22,6 +22,8 @@
     <string name="open_point">Not done yet</string>
     <string name="done_button">Mark as done</string>
     <string name="navigate">Open in navigator</string>
+    <string name="navigator_label">Navigator</string>
+    <string name="navigator_system">Phone\'s choice</string>
     <string name="confirm_done_title">Stop done?</string>
     <string name="confirm_done_text">%1$d. %2$s. You cannot undo this mark from the phone.</string>
     <string name="confirm_done_button">Yes, done</string>

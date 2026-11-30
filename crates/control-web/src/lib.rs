@@ -135,6 +135,12 @@ small{color:#666}.error{color:#a40000}.ok{color:#176b2c}
 
 <section id="routeSection">
 <h2 id="routeTitle">Route</h2>
+<details id="settings">
+<summary id="settingsTitle">Settings</summary>
+<label><span id="navigatorLabel">Navigator</span>
+<select id="navigatorSelect"></select>
+</label>
+</details>
 <div id="points"></div>
 </section>
 
@@ -207,6 +213,9 @@ const I18N = {
     moveUp:"Перемістити точку вище",
     moveDown:"Перемістити точку нижче",
     openNavigation:"Відкрити навігацію",
+    settings:"Налаштування",
+    navigator:"Навігатор",
+    navigatorSystem:"Вибір телефону (Android)",
     noDocuments:"Документів ще немає",
     fromOperator:"від диспетчера",
     fromDriver:"від водія",
@@ -259,6 +268,9 @@ const I18N = {
     moveUp:"Move point up",
     moveDown:"Move point down",
     openNavigation:"Open navigation",
+    settings:"Settings",
+    navigator:"Navigator",
+    navigatorSystem:"Phone's choice (Android)",
     noDocuments:"No documents yet",
     fromOperator:"from the dispatcher",
     fromDriver:"from the driver",
@@ -311,6 +323,9 @@ const I18N = {
     moveUp:"Punkt nach oben",
     moveDown:"Punkt nach unten",
     openNavigation:"Navigation öffnen",
+    settings:"Einstellungen",
+    navigator:"Navigations-App",
+    navigatorSystem:"Wahl des Telefons (Android)",
     noDocuments:"Noch keine Dokumente",
     fromOperator:"vom Disponenten",
     fromDriver:"vom Fahrer",
@@ -363,6 +378,9 @@ const I18N = {
     moveUp:"Monter le point",
     moveDown:"Descendre le point",
     openNavigation:"Ouvrir la navigation",
+    settings:"Réglages",
+    navigator:"Application de navigation",
+    navigatorSystem:"Choix du téléphone (Android)",
     noDocuments:"Aucun document",
     fromOperator:"du régulateur",
     fromDriver:"du conducteur",
@@ -415,6 +433,9 @@ const I18N = {
     moveUp:"Mover punto arriba",
     moveDown:"Mover punto abajo",
     openNavigation:"Abrir navegación",
+    settings:"Ajustes",
+    navigator:"Navegador",
+    navigatorSystem:"Elección del teléfono (Android)",
     noDocuments:"Aún no hay documentos",
     fromOperator:"del despachador",
     fromDriver:"del conductor",
@@ -467,6 +488,9 @@ const I18N = {
     moveUp:"지점 위로",
     moveDown:"지점 아래로",
     openNavigation:"내비게이션 열기",
+    settings:"설정",
+    navigator:"내비게이션 앱",
+    navigatorSystem:"휴대전화에서 선택(Android)",
     noDocuments:"아직 문서가 없습니다",
     fromOperator:"배차 담당자가 보냄",
     fromDriver:"운전자가 보냄",
@@ -519,6 +543,9 @@ const I18N = {
     moveUp:"地点を上へ",
     moveDown:"地点を下へ",
     openNavigation:"ナビを開く",
+    settings:"設定",
+    navigator:"ナビアプリ",
+    navigatorSystem:"端末の選択（Android）",
     noDocuments:"文書はまだありません",
     fromOperator:"配車担当から",
     fromDriver:"ドライバーから",
@@ -571,6 +598,9 @@ const I18N = {
     moveUp:"上移站点",
     moveDown:"下移站点",
     openNavigation:"打开导航",
+    settings:"设置",
+    navigator:"导航应用",
+    navigatorSystem:"由手机选择（Android）",
     noDocuments:"尚无文档",
     fromOperator:"调度员发送",
     fromDriver:"司机发送",
@@ -624,6 +654,9 @@ function applyLanguage() {
   document.getElementById("mapFit").textContent = t("fit");
   document.getElementById("mapNote").textContent = t("mapNote");
   document.getElementById("routeTitle").textContent = t("route");
+  document.getElementById("settingsTitle").textContent = t("settings");
+  document.getElementById("navigatorLabel").textContent = t("navigator");
+  navigatorSelect.querySelector('option[value="system"]').textContent = t("navigatorSystem");
   document.getElementById("filesTitle").textContent = t("files");
   document.getElementById("attachPointLabel").textContent = t("attach");
   document.getElementById("fileLabel").textContent = t("file");
@@ -641,6 +674,38 @@ function applyLanguage() {
   renderDocuments();
   renderLocation();
   renderTripMap();
+}
+
+// The driver picks the navigator once; every stop link then leads to it.
+const NAVIGATORS = [["google", "Google Maps"], ["waze", "Waze"], ["apple", "Apple Maps"], ["system", ""]];
+const savedNavigator = localStorage.getItem("cargo-dispatch-driver-navigator");
+let navigatorChoice = NAVIGATORS.some(([code]) => code === savedNavigator) ? savedNavigator : "google";
+const navigatorSelect = document.getElementById("navigatorSelect");
+for (const [code, label] of NAVIGATORS) {
+  const option = document.createElement("option");
+  option.value = code;
+  option.textContent = label;
+  navigatorSelect.append(option);
+}
+navigatorSelect.value = navigatorChoice;
+navigatorSelect.addEventListener("change", () => {
+  navigatorChoice = navigatorSelect.value;
+  localStorage.setItem("cargo-dispatch-driver-navigator", navigatorChoice);
+  if (currentTrip) renderRoute();
+});
+
+function navigationHref(place) {
+  const position = place.latitude + "," + place.longitude;
+  if (navigatorChoice === "waze") {
+    return "https://waze.com/ul?ll=" + encodeURIComponent(position) + "&navigate=yes";
+  }
+  if (navigatorChoice === "apple") {
+    return "https://maps.apple.com/?daddr=" + encodeURIComponent(position) + "&dirflg=d";
+  }
+  if (navigatorChoice === "system") {
+    return "geo:" + position + "?q=" + position;
+  }
+  return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(position);
 }
 
 const languageSelect = document.getElementById("languageSelect");
@@ -1009,9 +1074,8 @@ function renderRoute() {
         point.navigation.latitude.toFixed(6) + ", " +
         point.navigation.longitude.toFixed(6) + " ";
       const link = document.createElement("a");
-      link.href = "https://www.google.com/maps/dir/?api=1&destination=" +
-        encodeURIComponent(point.navigation.latitude + "," + point.navigation.longitude);
-      link.target = "_blank";
+      link.href = navigationHref(point.navigation);
+      if (link.protocol !== "geo:") link.target = "_blank";
       link.rel = "noopener";
       link.textContent = t("openNavigation");
       nav.append(link);
@@ -2706,6 +2770,7 @@ mod tests {
         assert!(DRIVER_HTML.contains("id=\"fileLabel\""));
         assert!(DRIVER_HTML.contains("id=\"cameraLabel\""));
         assert!(DRIVER_HTML.contains("id=\"languageSelect\""));
+        assert!(DRIVER_HTML.contains("id=\"navigatorSelect\""));
         assert!(!DRIVER_HTML.contains("<html lang=\"uk\">"));
         for locale in ["uk", "en", "de", "fr", "es", "ko", "ja", "zh-Hans"] {
             assert!(

@@ -22,6 +22,8 @@
     <string name="open_point">未完了</string>
     <string name="done_button">完了にする</string>
     <string name="navigate">ナビで開く</string>
+    <string name="navigator_label">ナビアプリ</string>
+    <string name="navigator_system">端末の選択</string>
     <string name="confirm_done_title">地点は完了しましたか？</string>
     <string name="confirm_done_text">%1$d. %2$s。この記録はスマートフォンから取り消せません。</string>
     <string name="confirm_done_button">はい、完了</string>

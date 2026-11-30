@@ -120,7 +120,6 @@ public struct RouteOrderRequest: Codable, Equatable, Sendable {
     }
 }
 
-
 public struct LocationUpdate: Codable, Equatable, Sendable {
     public let latitude: Double
     public let longitude: Double
@@ -183,8 +182,31 @@ public enum DriverProblem: String, Equatable, Sendable, CaseIterable {
     }
 }
 
+/// The navigator the driver chose in advance; `ask` offers the choice each time.
+public enum NavigatorChoice: String, CaseIterable, Sendable {
+    case ask
+    case apple
+    case google
+    case waze
+
+    /// The link of the chosen navigator, or nothing when the driver wants to be asked.
+    public func url(latitude: Double, longitude: Double) -> URL? {
+        switch self {
+        case .ask: nil
+        case .apple: NavigationLinks.appleMaps(latitude: latitude, longitude: longitude)
+        case .google: NavigationLinks.googleMaps(latitude: latitude, longitude: longitude)
+        case .waze: NavigationLinks.waze(latitude: latitude, longitude: longitude)
+        }
+    }
+}
+
 /// Links that hand a destination over to a navigation application.
 public enum NavigationLinks {
+    public static func waze(latitude: Double, longitude: Double) -> URL? {
+        let destination = position(latitude, longitude).replacingOccurrences(of: ",", with: "%2C")
+        return URL(string: "https://waze.com/ul?ll=\(destination)&navigate=yes")
+    }
+
     public static func appleMaps(latitude: Double, longitude: Double) -> URL? {
         URL(string: "https://maps.apple.com/?daddr=\(position(latitude, longitude))&dirflg=d")
     }

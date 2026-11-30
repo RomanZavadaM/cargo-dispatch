@@ -22,6 +22,8 @@
     <string name="open_point">미완료</string>
     <string name="done_button">완료로 표시</string>
     <string name="navigate">내비게이션으로 열기</string>
+    <string name="navigator_label">내비게이션 앱</string>
+    <string name="navigator_system">휴대전화에서 선택</string>
     <string name="confirm_done_title">지점을 완료했습니까?</string>
     <string name="confirm_done_text">%1$d. %2$s. 이 표시는 휴대전화에서 취소할 수 없습니다.</string>
     <string name="confirm_done_button">예, 완료</string>
