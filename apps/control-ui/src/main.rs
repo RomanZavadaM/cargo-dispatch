@@ -11,11 +11,9 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardVehicleRoutingProfile, DispatchFiguresInput, ListenerMode, OpenPackageInput,
     OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
     RoutingAvailabilityState, RoutingProbeResult, RoutingTollPreference, SaveDocumentInput,
-    SavePointInput,
-    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
-    UpdateSessionMetadataInput, format_file_size, is_supported_max_speed_kmh, parse_coordinates,
-    parse_figures,
-    point_label,
+    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
+    UpdateRoutingContextInput, UpdateSessionMetadataInput, format_file_size,
+    is_supported_max_speed_kmh, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -1076,7 +1074,10 @@ fn ControlApp() -> impl IntoView {
                     // Another trip may have been chosen while saving.
                     if current.trip_id
                         == dashboard.with_untracked(|shown| {
-                            shown.as_ref().map(|trip| trip.trip_id.clone()).unwrap_or_default()
+                            shown
+                                .as_ref()
+                                .map(|trip| trip.trip_id.clone())
+                                .unwrap_or_default()
                         })
                     {
                         dashboard.set(Some(current));

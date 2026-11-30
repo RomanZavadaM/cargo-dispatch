@@ -698,7 +698,15 @@ mod tests {
         for text in ["50.5, 30.25", "50.5,30.25", " 50.5  30.25 ", "50.5; 30.25"] {
             assert_eq!(parse_coordinates(text), Some((50.5, 30.25)), "{text}");
         }
-        for text in ["", "50.5", "50,5 30,25", "91, 30", "50, 181", "a, b", "1 2 3"] {
+        for text in [
+            "",
+            "50.5",
+            "50,5 30,25",
+            "91, 30",
+            "50, 181",
+            "a, b",
+            "1 2 3",
+        ] {
             assert_eq!(parse_coordinates(text), None, "{text}");
         }
     }

@@ -1588,8 +1588,8 @@ impl ControlBrowserState {
             }
             None if !point.is_new => return Err(refused("point not found")),
             None => {
-                let sequence = u32::try_from(route.len() + 1)
-                    .map_err(|_| refused("too many points"))?;
+                let sequence =
+                    u32::try_from(route.len() + 1).map_err(|_| refused("too many points"))?;
                 route.push(TripRoutePoint {
                     point_id: point.point_id,
                     sequence,

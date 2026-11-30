@@ -14,13 +14,13 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardVehicleRoutingProfile, DispatchFiguresInput, GatewayStatus, ListenerMode,
     ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile,
     RegisterTripInput, ReorderRouteInput, RoutingAvailabilityState, RoutingProbeResult,
-    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SavePointInput, SessionInput, SessionStatus,
-    StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
+    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SavePointInput, SessionInput,
+    SessionStatus, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
     UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
-    ControlAccessMode, ControlBrowserState, DriverTripSnapshot, OperatorPoint, LoopbackControlServer,
-    local_lan_addresses,
+    ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
+    OperatorPoint, local_lan_addresses,
 };
 use cargo_dispatch_domain::{DocumentId, DriverEndpointId, PointId, TripId};
 use cargo_dispatch_geo::{
@@ -1795,15 +1795,16 @@ mod tests {
             .expect("figures again");
 
         let added = id_hex(&[75; 16]);
-        let save = |version: u64, id: &str, is_new: bool, title: &str, coordinates| SavePointInput {
-            token: token.clone(),
-            based_on_version: version,
-            point_id: id.to_owned(),
-            is_new,
-            title: title.to_owned(),
-            coordinates,
-            address: None,
-        };
+        let save =
+            |version: u64, id: &str, is_new: bool, title: &str, coordinates| SavePointInput {
+                token: token.clone(),
+                based_on_version: version,
+                point_id: id.to_owned(),
+                is_new,
+                title: title.to_owned(),
+                coordinates,
+                address: None,
+            };
         let outdated = service
             .save_point(save(1, &added, true, "Yard", Some((50.5, 30.25))))
             .await
@@ -1820,7 +1821,10 @@ mod tests {
             .expect("added point");
         assert_eq!(extended.points.len(), 2);
         assert_eq!(
-            (extended.points[1].sequence, extended.points[1].title.as_str()),
+            (
+                extended.points[1].sequence,
+                extended.points[1].title.as_str()
+            ),
             (2, "Yard")
         );
         assert!(
