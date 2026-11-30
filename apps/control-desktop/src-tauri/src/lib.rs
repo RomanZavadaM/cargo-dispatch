@@ -1794,7 +1794,7 @@ mod tests {
             .set_figures(figures(2, Some(512_500)))
             .expect("figures again");
 
-        let added = id_hex(&[75; 16]);
+        let added = id_hex([75; 16]);
         let save =
             |version: u64, id: &str, is_new: bool, title: &str, coordinates| SavePointInput {
                 token: token.clone(),
