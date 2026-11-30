@@ -2,6 +2,7 @@
 
 mod restore;
 
+use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
 use cargo_dispatch_contracts::{
     TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoutePoint,
 };
@@ -950,6 +951,24 @@ impl DesktopControlService {
         self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
+    /// Takes the road line and the kilometres of a GPX file for a live trip.
+    fn load_route_line(&self, token: &str, file: &Path) -> Result<TripDashboard, String> {
+        let failed = |reason: String| format!("Не вдалося прочитати файл маршруту: {reason}");
+        let size = fs::metadata(file)
+            .map_err(|error| failed(error.to_string()))?
+            .len();
+        if size > GPX_FILE_LIMIT as u64 {
+            return Err(failed("the file is larger than 16 MB".to_owned()));
+        }
+        let text = fs::read_to_string(file).map_err(|error| failed(error.to_string()))?;
+        let read = read_gpx(&text).map_err(|error| failed(error.to_string()))?;
+        let snapshot = self
+            .browser
+            .set_session_route_line(token, &read.geometry, read.distance_m)
+            .map_err(|error| format!("Control не зберіг лінію дороги: {error}"))?;
+        self.dashboard_from_snapshot(token, snapshot)
+    }
+
     async fn add_operator_document(
         &self,
         input: OperatorDocumentInput,
@@ -1025,6 +1044,32 @@ async fn open_planner_package(
         state.remember_session(&opened.token, folder)?;
     }
     Ok(Some(opened))
+}
+
+/// Asks for a GPX file; `None` when the dispatcher closes the dialog.
+#[tauri::command]
+async fn load_trip_line(
+    app: AppHandle,
+    input: SessionInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<Option<TripDashboard>, String> {
+    let picked = tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("GPX", &["gpx"])
+            .blocking_pick_file()
+            .map(|value| {
+                value
+                    .into_path()
+                    .map_err(|error| format!("Не вдалося прочитати файл маршруту: {error}"))
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|error| format!("Не вдалося прочитати файл маршруту: {error}"))??;
+    picked
+        .map(|file| state.load_route_line(&input.token, &file))
+        .transpose()
 }
 
 #[tauri::command]
@@ -1290,6 +1335,7 @@ pub fn run() {
             reorder_trip_route,
             set_trip_figures,
             save_trip_point,
+            load_trip_line,
             send_operator_document,
         ])
         .run(tauri::generate_context!())

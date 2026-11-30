@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod gpx;
+
 use cargo_dispatch_domain::{CargoId, PointId, ReplanRequestId, TripId};
 use core::fmt;
 

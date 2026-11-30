@@ -79,6 +79,19 @@ async fn run(window: &Window, call: Call) -> Result<Value, String> {
         "planner_add_point" => answer(service.add_point(argument(args)?)),
         "planner_remove_point" => answer(service.remove_point(argument(args)?)),
         "planner_reorder_points" => answer(service.reorder(argument(args)?)),
+        "planner_open_line" => {
+            // Stands for the file dialog: a track through invented places.
+            let file = window.folder.join("route.gpx");
+            std::fs::write(
+                &file,
+                r#"<gpx version="1.1" creator="synthetic"><trk><trkseg>
+                <trkpt lat="50.0" lon="30.0"/><trkpt lat="50.0" lon="31.0"/>
+                </trkseg></trk></gpx>"#,
+            )
+            .map_err(|error| error.to_string())?;
+            answer(service.load_line(&file).map(Some))
+        }
+        "planner_remove_line" => answer(service.remove_line()),
         "planner_export_package" => answer(service.export_trip_package(argument(args)?)),
         "planner_pick_export_path" => {
             let path = window.folder.join(service.suggested_export_file_name()?);

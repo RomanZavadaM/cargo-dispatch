@@ -800,6 +800,27 @@ fn ControlApp() -> impl IntoView {
         );
     };
 
+    let load_line = move |_: leptos::ev::MouseEvent| {
+        let token = selected_token.get_untracked();
+        spawn_local(async move {
+            let args = serde_json::json!({ "input": SessionInput { token: token.clone() } });
+            match invoke::<Option<TripDashboard>, _>("load_trip_line", &args).await {
+                Ok(Some(current)) => {
+                    if selected_token.get_untracked() == token {
+                        dashboard.set(Some(current));
+                    }
+                    message.set(strings(locale.get_untracked()).line_loaded.to_owned());
+                    error.set(false);
+                }
+                Ok(None) => {}
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                }
+            }
+        });
+    };
+
     let save_point = move |_: leptos::ev::MouseEvent| {
         let Some(input) = point_editor.input() else {
             message.set(strings(locale.get_untracked()).point_invalid.to_owned());
@@ -2135,6 +2156,9 @@ fn ControlApp() -> impl IntoView {
                 <h2>{move || strings(locale.get()).live_trip}</h2>
                 <div class="actions">
                     <button type="button" on:click=refresh_dashboard>{move || strings(locale.get()).refresh}</button>
+                    <button type="button" hidden=move || dashboard.with(Option::is_none) on:click=load_line>
+                        {move || strings(locale.get()).line_load}
+                    </button>
                 </div>
                 <details class="trip-figures" hidden=move || dashboard.with(Option::is_none)>
                     <summary>{move || strings(locale.get()).figures_edit}</summary>

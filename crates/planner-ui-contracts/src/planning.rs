@@ -1,5 +1,6 @@
 //! What the Planner window and its service exchange while planning from orders.
 
+use crate::RouteLine;
 use crate::input::bad_volume;
 use crate::{
     FiguresDraft, InputProblem, InputVehicle, Money, PlannerPackageCargoInput, PlannerRouteView,
@@ -15,6 +16,8 @@ pub struct PlanningStateView {
     pub cargos: Vec<PlannerPackageCargoInput>,
     /// The trip package section as the operator left it; wins over `cargos`.
     pub package: Option<PackageDraft>,
+    /// The road line loaded from a file.
+    pub line: Option<RouteLine>,
     /// Saved vehicle types, the one used last comes first.
     pub vehicle_types: Vec<VehicleType>,
 }
