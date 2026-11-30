@@ -7,25 +7,13 @@ use cargo_dispatch_contracts::{
 };
 use cargo_dispatch_control_gateway_client::{ControlGatewayClient, GatewayRelayConfig};
 use cargo_dispatch_control_ui_contracts::{
-    ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput, DashboardActualContext,
-    DashboardDispatchFigures, DashboardDocument, DashboardDocumentDirection, DashboardLocation,
-    DashboardNavigation, DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint,
-    DashboardRoadGeometry, DashboardRoadGeometryPoint, DashboardRoutingIdentity,
-    DashboardVehicleRoutingProfile, DispatchFiguresInput, GatewayStatus, ListenerMode,
-    ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile,
-    RegisterTripInput, ReorderRouteInput, RoutingAvailabilityState, RoutingProbeResult,
-    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SavePointInput, SessionInput,
-    SessionStatus, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
-    UpdateSessionMetadataInput,
+    ControlUiStatus, CreateManualTripInput, DashboardActualContext, DashboardDispatchFigures, DashboardDocument, DashboardDocumentDirection, DashboardLocation, DashboardNavigation, DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint, DashboardRoadGeometry, DashboardRoadGeometryPoint, DashboardRoutingIdentity, DispatchFiguresInput, GatewayStatus, ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
     OperatorPoint, local_lan_addresses,
 };
 use cargo_dispatch_domain::{DocumentId, DriverEndpointId, PointId, TripId};
-use cargo_dispatch_geo::{
-    NormalizedStatus, TollPreference, VehicleRoutingProfile, valhalla_http::ValhallaRuntimeConfig,
-};
 use cargo_dispatch_trip_files::{
     ActiveTripSessionMetadata, DocumentDirection, DocumentStoreDraft, ManualTripCreateDraft,
     TripFolder, package_header,
@@ -36,7 +24,6 @@ use std::{
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::Mutex,
-    time::Duration,
 };
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -176,54 +163,6 @@ fn session_display_name(session: &RegisteredSession) -> String {
         .unwrap_or_else(|| format!("trip-{}", &session.trip_id[..8.min(session.trip_id.len())]))
 }
 
-fn routing_profile_view(profile: &VehicleRoutingProfile) -> DashboardVehicleRoutingProfile {
-    DashboardVehicleRoutingProfile {
-        height_m: profile.height_m,
-        width_m: profile.width_m,
-        length_m: profile.length_m,
-        gross_weight_t: profile.gross_weight_t,
-        axle_load_t: profile.axle_load_t,
-        axle_count: profile.axle_count,
-        hazmat: profile.hazmat,
-        hgv: profile.hgv,
-        exclude_unpaved: profile.exclude_unpaved,
-        prefer_truck_routes: profile.prefer_truck_routes,
-        toll_preference: match profile.toll_preference {
-            TollPreference::Allow => RoutingTollPreference::Allow,
-            TollPreference::PreferAvoid => RoutingTollPreference::PreferAvoid,
-            TollPreference::Avoid => RoutingTollPreference::Avoid,
-        },
-        max_speed_kmh: profile.max_speed_kmh,
-    }
-}
-
-fn routing_profile_from_view(
-    profile: DashboardVehicleRoutingProfile,
-) -> Result<VehicleRoutingProfile, String> {
-    let profile = VehicleRoutingProfile {
-        height_m: profile.height_m,
-        width_m: profile.width_m,
-        length_m: profile.length_m,
-        gross_weight_t: profile.gross_weight_t,
-        axle_load_t: profile.axle_load_t,
-        axle_count: profile.axle_count,
-        hazmat: profile.hazmat,
-        hgv: profile.hgv,
-        exclude_unpaved: profile.exclude_unpaved,
-        prefer_truck_routes: profile.prefer_truck_routes,
-        toll_preference: match profile.toll_preference {
-            RoutingTollPreference::Allow => TollPreference::Allow,
-            RoutingTollPreference::PreferAvoid => TollPreference::PreferAvoid,
-            RoutingTollPreference::Avoid => TollPreference::Avoid,
-        },
-        max_speed_kmh: profile.max_speed_kmh,
-    };
-    profile
-        .validate_for_routing()
-        .map_err(|error| format!("Некоректний routing profile: {error}"))?;
-    Ok(profile)
-}
-
 fn mime_for_path(path: &Path) -> String {
     match path
         .extension()
@@ -251,7 +190,6 @@ fn dashboard(
     snapshot: DriverTripSnapshot,
     planning_basis: Option<TripPlanningBasis>,
     actual_context: ActiveTripSessionMetadata,
-    active_routing_profile: Option<VehicleRoutingProfile>,
 ) -> Result<TripDashboard, String> {
     let documents = snapshot
         .documents
@@ -310,7 +248,6 @@ fn dashboard(
             endpoint_label: actual_context.endpoint_label,
             vehicle_label: actual_context.vehicle_label,
             vehicle_type: actual_context.vehicle_type,
-            routing_profile: active_routing_profile.as_ref().map(routing_profile_view),
         },
         points: snapshot
             .points
@@ -809,33 +746,13 @@ impl DesktopControlService {
             }
         };
 
-        let routing = self
-            .browser
-            .valhalla_config()
-            .map_err(|error| format!("Не вдалося прочитати налаштування маршрутизації: {error}"))?
-            .map(|config| RoutingStatus {
-                base_url: config.base_url().to_string(),
-                map_dataset_id: config.map_dataset_id().to_owned(),
-                connect_timeout_ms: config.connect_timeout().as_millis() as u64,
-                request_timeout_ms: config.request_timeout().as_millis() as u64,
-            });
-
         let sessions = self
             .sessions
             .lock()
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
             .values()
             .map(|session| {
-                let routing_profile = self
-                    .browser
-                    .session_active_routing_profile(&session.token)
-                    .map_err(|error| {
-                        format!(
-                            "Не вдалося прочитати routing context сесії {}: {error}",
-                            session_display_name(session)
-                        )
-                    })?;
-                Ok(SessionStatus {
+                Ok(SessionStatus {                Ok(SessionStatus {
                     trip_id: session.trip_id.clone(),
                     token: session.token.clone(),
                     display_name: session_display_name(session),
@@ -843,7 +760,6 @@ impl DesktopControlService {
                     endpoint_label: session.endpoint_label.clone(),
                     vehicle_label: session.vehicle_label.clone(),
                     vehicle_type: session.vehicle_type.clone(),
-                    routing_profile: routing_profile.as_ref().map(routing_profile_view),
                     driver_url: address.map(|address| driver_url(address, &session.token)),
                     public_driver_url: public_driver_urls.get(&session.token).cloned(),
                 })
@@ -853,7 +769,6 @@ impl DesktopControlService {
         Ok(ControlUiStatus {
             listener,
             gateway: gateway_status,
-            routing,
             sessions,
         })
     }
@@ -919,79 +834,6 @@ impl DesktopControlService {
         Ok((session_display_name(session), session.token.clone()))
     }
 
-    async fn configure_routing(
-        &self,
-        input: ConfigureRoutingInput,
-    ) -> Result<ControlUiStatus, String> {
-        let base_url = input.base_url.trim();
-        let map_dataset_id = input.map_dataset_id.trim();
-        if base_url.is_empty() {
-            return Err("Потрібно вказати адресу Valhalla".to_owned());
-        }
-        if map_dataset_id.is_empty() {
-            return Err("Потрібно вказати ідентифікатор набору карт".to_owned());
-        }
-        if !(100..=30_000).contains(&input.connect_timeout_ms) {
-            return Err("Таймаут підключення має бути 100–30000 мс".to_owned());
-        }
-        if !(250..=120_000).contains(&input.request_timeout_ms)
-            || input.request_timeout_ms < input.connect_timeout_ms
-        {
-            return Err(
-                "Таймаут запиту має бути 250–120000 мс і не меншим за таймаут підключення"
-                    .to_owned(),
-            );
-        }
-        let config = ValhallaRuntimeConfig::new(
-            base_url,
-            map_dataset_id,
-            Duration::from_millis(input.connect_timeout_ms),
-            Duration::from_millis(input.request_timeout_ms),
-        )
-        .map_err(|error| format!("Некоректні налаштування Valhalla: {error}"))?;
-        self.browser
-            .configure_valhalla(config)
-            .map_err(|error| format!("Не вдалося налаштувати Valhalla: {error}"))?;
-        self.status().await
-    }
-
-    async fn disable_routing(&self) -> Result<ControlUiStatus, String> {
-        self.browser
-            .clear_valhalla()
-            .map_err(|error| format!("Не вдалося вимкнути Valhalla: {error}"))?;
-        self.status().await
-    }
-
-    async fn test_routing(&self) -> Result<RoutingProbeResult, String> {
-        let availability = self
-            .browser
-            .valhalla_availability()
-            .await
-            .map_err(|error| format!("Не вдалося перевірити Valhalla: {error}"))?;
-        let Some(availability) = availability else {
-            return Ok(RoutingProbeResult {
-                state: RoutingAvailabilityState::NotConfigured,
-                engine_version: None,
-                tileset_last_modified: None,
-            });
-        };
-        let state = match availability.status {
-            NormalizedStatus::Ok => RoutingAvailabilityState::Ok,
-            NormalizedStatus::Timeout => RoutingAvailabilityState::Timeout,
-            NormalizedStatus::EngineUnavailable => RoutingAvailabilityState::EngineUnavailable,
-            NormalizedStatus::DatasetMissing => RoutingAvailabilityState::DatasetMissing,
-            NormalizedStatus::EngineError
-            | NormalizedStatus::NoRoute
-            | NormalizedStatus::InvalidPoint
-            | NormalizedStatus::InvalidProfile => RoutingAvailabilityState::EngineError,
-        };
-        Ok(RoutingProbeResult {
-            state,
-            engine_version: availability.engine_version,
-            tileset_last_modified: availability.tileset_last_modified,
-        })
-    }
-
     fn dashboard_from_snapshot(
         &self,
         token: &str,
@@ -1005,20 +847,11 @@ impl DesktopControlService {
             .browser
             .session_metadata(token)
             .map_err(|error| format!("Не вдалося прочитати фактичний контекст рейсу: {error}"))?;
-        let active_routing_profile = self
-            .browser
-            .session_active_routing_profile(token)
-            .map_err(|error| format!("Не вдалося прочитати routing context рейсу: {error}"))?;
         let figures = self
             .browser
             .session_dispatch_figures(token)
             .map_err(|error| format!("Не вдалося прочитати кілометри й час рейсу: {error}"))?;
-        let mut view = dashboard(
-            snapshot,
-            planning_basis,
-            actual_context,
-            active_routing_profile,
-        )?;
+        let mut view = dashboard(snapshot, planning_basis, actual_context)?;
         view.dispatch_figures = figures.map(|figures| DashboardDispatchFigures {
             distance_m: figures.distance_m,
             drive_minutes: figures.drive_minutes,
@@ -1035,40 +868,17 @@ impl DesktopControlService {
         self.dashboard_from_snapshot(token, snapshot)
     }
 
-    async fn update_routing_context(
-        &self,
-        input: UpdateRoutingContextInput,
-    ) -> Result<TripDashboard, String> {
-        let token = input.token.trim().to_owned();
-        let profile = input.profile.map(routing_profile_from_view).transpose()?;
-        self.browser
-            .set_session_active_routing_profile(&token, profile.clone())
-            .map_err(|error| format!("Не вдалося зберегти routing context рейсу: {error}"))?;
-
-        if profile.is_some() {
-            let outcome = self
-                .browser
-                .recalculate_session_route_live(&token)
-                .await
-                .map_err(|error| format!("Не вдалося перерахувати маршрут: {error}"))?;
-            self.dashboard_from_snapshot(&token, outcome.snapshot)
-        } else {
-            self.dashboard(&token)
-        }
-    }
-
     async fn reorder_route(&self, input: ReorderRouteInput) -> Result<TripDashboard, String> {
         let order = input
             .open_point_ids
             .iter()
             .map(|value| point_id(value))
             .collect::<Result<Vec<_>, _>>()?;
-        let outcome = self
+        let snapshot = self
             .browser
-            .reorder_session_route_live(&input.token, input.based_on_revision, &order)
-            .await
+            .reorder_session_route(&input.token, input.based_on_revision, &order)
             .map_err(|error| format!("Control не прийняв нову черговість: {error}"))?;
-        self.dashboard_from_snapshot(&input.token, outcome.snapshot)
+        self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
     fn set_figures(&self, input: DispatchFiguresInput) -> Result<TripDashboard, String> {
@@ -1110,7 +920,6 @@ impl DesktopControlService {
             }
             None => None,
         };
-        let before = self.dashboard(&input.token)?.local_route_revision;
         let snapshot = self
             .browser
             .save_session_point(
@@ -1131,20 +940,6 @@ impl DesktopControlService {
                 "completed point" => "Виконану точку не можна змінити.".to_owned(),
                 _ => format!("Control не зберіг точку: {error}"),
             })?;
-        let profile = self
-            .browser
-            .session_active_routing_profile(&input.token)
-            .map_err(|error| format!("Не вдалося прочитати routing context рейсу: {error}"))?;
-        // The point is saved; a failed road calculation does not undo it.
-        if profile.is_some()
-            && snapshot.local_route_revision != before
-            && let Ok(outcome) = self
-                .browser
-                .recalculate_session_route_live(&input.token)
-                .await
-        {
-            return self.dashboard_from_snapshot(&input.token, outcome.snapshot);
-        }
         self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
@@ -1334,14 +1129,6 @@ async fn save_trip_point(
 }
 
 #[tauri::command]
-async fn update_routing_context(
-    input: UpdateRoutingContextInput,
-    state: State<'_, DesktopControlService>,
-) -> Result<TripDashboard, String> {
-    state.update_routing_context(input).await
-}
-
-#[tauri::command]
 async fn send_operator_document(
     input: OperatorDocumentInput,
     state: State<'_, DesktopControlService>,
@@ -1454,32 +1241,6 @@ async fn stop_browser_server(
 }
 
 #[tauri::command]
-async fn configure_routing(
-    input: ConfigureRoutingInput,
-    state: State<'_, DesktopControlService>,
-) -> Result<ControlUiStatus, String> {
-    let status = state.configure_routing(input.clone()).await?;
-    state.remember_routing(Some(input))?;
-    Ok(status)
-}
-
-#[tauri::command]
-async fn test_routing(
-    state: State<'_, DesktopControlService>,
-) -> Result<RoutingProbeResult, String> {
-    state.test_routing().await
-}
-
-#[tauri::command]
-async fn disable_routing(
-    state: State<'_, DesktopControlService>,
-) -> Result<ControlUiStatus, String> {
-    let status = state.disable_routing().await?;
-    state.remember_routing(None)?;
-    Ok(status)
-}
-
-#[tauri::command]
 async fn start_gateway(
     input: StartGatewayInput,
     state: State<'_, DesktopControlService>,
@@ -1512,9 +1273,6 @@ pub fn run() {
             start_lan,
             lan_addresses,
             stop_browser_server,
-            configure_routing,
-            test_routing,
-            disable_routing,
             start_gateway,
             stop_gateway,
             pick_trip_folder,
@@ -1525,7 +1283,6 @@ pub fn run() {
             reorder_trip_route,
             set_trip_figures,
             save_trip_point,
-            update_routing_context,
             send_operator_document,
         ])
         .run(tauri::generate_context!())
@@ -1562,6 +1319,11 @@ mod tests {
             .expect("registered");
         first.remember_session(token, &folder).expect("remembered");
         drop(first);
+        // 0.6.0 and older also kept road settings in this file.
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&memory).expect("memory")).expect("json");
+        stored["routing"] = serde_json::json!({"base_url": "http://127.0.0.1:9"});
+        std::fs::write(&memory, stored.to_string()).expect("old memory");
 
         let second = DesktopControlService::with_memory(memory);
         second.restore().await;
@@ -1604,7 +1366,6 @@ mod tests {
                     drive_minutes: Some(555),
                 }),
             }),
-            routing_profile: None,
             route_geometry: None,
         };
         let package = root.join("desktop-trip.zip");
@@ -1722,7 +1483,6 @@ mod tests {
                     cargos: Vec::new(),
                     route_estimate: None,
                 }),
-                routing_profile: None,
                 route_geometry: None,
             };
             let path = root.join(format!("trip-v{number}.zip"));
@@ -2086,91 +1846,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn desktop_service_persists_current_routing_context_without_valhalla()
-    -> std::io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let (_trip, folder) = create_trip(tmp.path())?;
-        let service = DesktopControlService::default();
-        let token = "desktop-routing-context-0001";
-
-        service
-            .register_trip(RegisterTripInput {
-                folder_path: folder.to_string_lossy().into_owned(),
-                token: token.to_owned(),
-            })
-            .await
-            .expect("trip registers");
-
-        let profile = DashboardVehicleRoutingProfile {
-            height_m: Some(4.0),
-            width_m: Some(2.55),
-            length_m: Some(16.5),
-            gross_weight_t: Some(40.0),
-            axle_load_t: Some(11.5),
-            axle_count: Some(5),
-            hazmat: false,
-            hgv: true,
-            exclude_unpaved: true,
-            prefer_truck_routes: true,
-            toll_preference: RoutingTollPreference::Allow,
-            max_speed_kmh: Some(90.0),
-        };
-
-        let dashboard = service
-            .update_routing_context(UpdateRoutingContextInput {
-                token: token.to_owned(),
-                profile: Some(profile.clone()),
-            })
-            .await
-            .expect("routing context updates");
-        assert_eq!(
-            dashboard.actual_context.routing_profile.as_ref(),
-            Some(&profile)
-        );
-        assert!(dashboard.road_geometry.is_none());
-
-        let mut unsupported = profile.clone();
-        unsupported.max_speed_kmh = Some(300.0);
-        let error = service
-            .update_routing_context(UpdateRoutingContextInput {
-                token: token.to_owned(),
-                profile: Some(unsupported),
-            })
-            .await
-            .expect_err("unsupported speed is refused");
-        assert!(error.contains("max_speed_kmh"), "{error}");
-
-        drop(service);
-        let recovered = DesktopControlService::default();
-        let status = recovered
-            .register_trip(RegisterTripInput {
-                folder_path: folder.to_string_lossy().into_owned(),
-                token: "desktop-routing-context-0002".to_owned(),
-            })
-            .await
-            .expect("trip re-registers");
-        assert_eq!(status.sessions.len(), 1);
-        let dashboard = recovered
-            .dashboard("desktop-routing-context-0002")
-            .expect("dashboard recovers");
-        assert_eq!(dashboard.actual_context.routing_profile, Some(profile));
-
-        Ok(())
-    }
-
-    #[test]
-    fn control_ui_speed_range_matches_geo_contract() {
-        assert_eq!(
-            cargo_dispatch_control_ui_contracts::MIN_ROUTING_MAX_SPEED_KMH,
-            cargo_dispatch_geo::MIN_MAX_SPEED_KMH
-        );
-        assert_eq!(
-            cargo_dispatch_control_ui_contracts::MAX_ROUTING_MAX_SPEED_KMH,
-            cargo_dispatch_geo::MAX_MAX_SPEED_KMH
-        );
-    }
-
-    #[tokio::test]
     async fn desktop_service_relays_real_driver_page_through_gateway() -> std::io::Result<()> {
         let tmp = tempfile::tempdir()?;
         let (_trip, folder) = create_trip(tmp.path())?;
@@ -2226,119 +1901,6 @@ mod tests {
 
         gateway.abort();
         Ok(())
-    }
-
-    #[tokio::test]
-    async fn desktop_service_configures_tests_and_disables_valhalla() -> std::io::Result<()> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let address = listener.local_addr()?;
-        let app = axum::Router::new().route(
-            "/status",
-            axum::routing::get(|| async {
-                r#"{"version":"3.9.2","tileset_last_modified":1795550000}"#
-            }),
-        );
-        let server = tokio::spawn(async move {
-            axum::serve(listener, app).await.expect("mock Valhalla");
-        });
-
-        let service = DesktopControlService::default();
-        let configured = service
-            .configure_routing(ConfigureRoutingInput {
-                base_url: format!("http://{address}"),
-                map_dataset_id: "fixture-europe-2026-11".to_owned(),
-                connect_timeout_ms: 500,
-                request_timeout_ms: 2_000,
-            })
-            .await
-            .expect("routing config");
-        let routing = configured.routing.expect("routing status");
-        assert_eq!(routing.map_dataset_id, "fixture-europe-2026-11");
-        assert_eq!(routing.connect_timeout_ms, 500);
-        assert_eq!(routing.request_timeout_ms, 2_000);
-
-        let probe = service.test_routing().await.expect("routing probe");
-        assert_eq!(probe.state, RoutingAvailabilityState::Ok);
-        assert_eq!(probe.engine_version.as_deref(), Some("3.9.2"));
-        assert_eq!(probe.tileset_last_modified, Some(1_795_550_000));
-
-        let disabled = service.disable_routing().await.expect("disable routing");
-        assert!(disabled.routing.is_none());
-        let probe = service.test_routing().await.expect("disabled probe");
-        assert_eq!(probe.state, RoutingAvailabilityState::NotConfigured);
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn failed_routing_probe_keeps_runtime_configuration() -> std::io::Result<()> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let address = listener.local_addr()?;
-        let app = axum::Router::new().route(
-            "/status",
-            axum::routing::get(|| async {
-                (
-                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                    r#"{"status":"down"}"#,
-                )
-            }),
-        );
-        let server = tokio::spawn(async move {
-            axum::serve(listener, app)
-                .await
-                .expect("mock unavailable Valhalla");
-        });
-
-        let service = DesktopControlService::default();
-        service
-            .configure_routing(ConfigureRoutingInput {
-                base_url: format!("http://{address}"),
-                map_dataset_id: "fixture-europe-2026-11".to_owned(),
-                connect_timeout_ms: 500,
-                request_timeout_ms: 2_000,
-            })
-            .await
-            .expect("routing config");
-
-        let probe = service.test_routing().await.expect("routing probe");
-        assert_eq!(probe.state, RoutingAvailabilityState::EngineUnavailable);
-        let status = service.status().await.expect("status");
-        assert!(
-            status.routing.is_some(),
-            "failed probe must not erase config"
-        );
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn desktop_service_rejects_unbounded_routing_timeouts() {
-        let service = DesktopControlService::default();
-        assert!(
-            service
-                .configure_routing(ConfigureRoutingInput {
-                    base_url: "http://127.0.0.1:8002".to_owned(),
-                    map_dataset_id: "fixture".to_owned(),
-                    connect_timeout_ms: 99,
-                    request_timeout_ms: 2_000,
-                })
-                .await
-                .is_err()
-        );
-        assert!(
-            service
-                .configure_routing(ConfigureRoutingInput {
-                    base_url: "http://127.0.0.1:8002".to_owned(),
-                    map_dataset_id: "fixture".to_owned(),
-                    connect_timeout_ms: 2_000,
-                    request_timeout_ms: 1_000,
-                })
-                .await
-                .is_err()
-        );
-        assert!(service.status().await.expect("status").routing.is_none());
     }
 
     #[tokio::test]

@@ -1,6 +1,6 @@
 //! What Control remembers between starts: connected trips with their driver
-//! links and the routing settings. Sharing is never switched on by itself, and
-//! the Gateway secret is not stored.
+//! links. Sharing is never switched on by itself, and the Gateway secret is not
+//! stored.
 
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -15,8 +15,6 @@ struct StoredSession {
 struct StoredControl {
     #[serde(default)]
     sessions: Vec<StoredSession>,
-    #[serde(default)]
-    routing: Option<ConfigureRoutingInput>,
 }
 
 fn read(path: &Path) -> StoredControl {
@@ -75,13 +73,6 @@ impl DesktopControlService {
         })
     }
 
-    pub(crate) fn remember_routing(
-        &self,
-        routing: Option<ConfigureRoutingInput>,
-    ) -> Result<(), String> {
-        self.change_memory(|stored| stored.routing = routing)
-    }
-
     /// Connects the trips of the previous session with the same driver links. A
     /// folder that cannot be opened now stays remembered for the next start.
     pub(crate) async fn restore(&self) {
@@ -96,9 +87,6 @@ impl DesktopControlService {
                     token: session.token,
                 })
                 .await;
-        }
-        if let Some(routing) = stored.routing {
-            let _ = self.configure_routing(routing).await;
         }
     }
 }
