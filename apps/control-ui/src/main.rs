@@ -6,13 +6,12 @@ mod i18n;
 // The same eight-language set is enforced by .github/scripts/check-localizations.py.
 use crate::i18n::{ControlStrings, UiLocale, localize_problem, strings};
 use cargo_dispatch_control_ui_contracts::{
-    MapService, OpenTripRouteInput, OpenedRoute,
     AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
-    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode,
-    OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput,
-    ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput, StartGatewayInput,
-    StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size, parse_coordinates,
-    parse_figures, point_label,
+    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode, MapService,
+    OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute, OperatorDocumentInput,
+    PickedFile, RegisterTripInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
+    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput,
+    format_file_size, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -805,9 +804,13 @@ fn ControlApp() -> impl IntoView {
     // An address built for another trip or order of points would mislead.
     let shown_route = Memo::new(move |_| {
         dashboard.with(|current| {
-            current
-                .as_ref()
-                .map(|trip| (trip.trip_id.clone(), trip.trip_version, trip.local_route_revision))
+            current.as_ref().map(|trip| {
+                (
+                    trip.trip_id.clone(),
+                    trip.trip_version,
+                    trip.local_route_revision,
+                )
+            })
         })
     });
     Effect::new(move |_| {

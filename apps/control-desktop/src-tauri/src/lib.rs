@@ -1447,7 +1447,11 @@ mod tests {
             .expect("registered");
 
         let refused = service.route_link(token, MapService::GraphHopper);
-        assert!(refused.expect_err("no coordinates").starts_with("Маршрут не відкрито"));
+        assert!(
+            refused
+                .expect_err("no coordinates")
+                .starts_with("Маршрут не відкрито")
+        );
 
         let trip = service.dashboard(token).expect("dashboard");
         for (index, point) in trip.points.iter().enumerate() {
