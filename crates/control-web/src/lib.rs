@@ -12,7 +12,8 @@ use axum::{
     routing::{get, post},
 };
 use cargo_dispatch_contracts::{
-    TripPlanningBasis, TripRoadGeometry, TripRoadGeometryPoint, TripRoutingIdentity,
+    TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoadGeometry,
+    TripRoadGeometryPoint, TripRoutePoint, TripRoutingIdentity,
 };
 use cargo_dispatch_domain::{DocumentId, PointId};
 use cargo_dispatch_geo::{
@@ -1396,6 +1397,15 @@ impl Default for ControlBrowserState {
     }
 }
 
+/// A point as the dispatcher saves it.
+#[derive(Debug, Clone)]
+pub struct OperatorPoint {
+    pub point_id: PointId,
+    pub is_new: bool,
+    pub title: String,
+    pub navigation: Option<TripNavigationTarget>,
+}
+
 impl ControlBrowserState {
     #[must_use]
     pub fn new() -> Self {
@@ -1541,6 +1551,55 @@ impl ControlBrowserState {
             .lock()
             .map_err(|_| io::Error::other("trip state unavailable"))?;
         trip.set_dispatch_figures(plan_version, figures)?;
+        Ok(snapshot(&trip))
+    }
+
+    /// Changes an open point or appends a new one. `navigation: None` leaves the
+    /// coordinates of an existing point as they are.
+    pub fn save_session_point(
+        &self,
+        token: &str,
+        plan_version: u64,
+        point: OperatorPoint,
+    ) -> io::Result<DriverTripSnapshot> {
+        let refused = |reason: &str| io::Error::new(io::ErrorKind::InvalidData, reason.to_owned());
+        let trip = self.shared_trip(token)?;
+        let mut trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        let shown = trip.state();
+        if shown.current_version.get() != plan_version {
+            return Err(refused("stale plan version"));
+        }
+        let mut route = shown.route_points.clone();
+        let existing = route
+            .iter_mut()
+            .find(|current| current.point_id == point.point_id);
+        match existing {
+            Some(_) if point.is_new => return Err(refused("point already exists")),
+            Some(_) if shown.completed_point_ids.contains(&point.point_id) => {
+                return Err(refused("completed point"));
+            }
+            Some(current) => {
+                current.title = point.title;
+                if point.navigation.is_some() {
+                    current.navigation = point.navigation;
+                }
+            }
+            None if !point.is_new => return Err(refused("point not found")),
+            None => {
+                let sequence = u32::try_from(route.len() + 1)
+                    .map_err(|_| refused("too many points"))?;
+                route.push(TripRoutePoint {
+                    point_id: point.point_id,
+                    sequence,
+                    kind: TripPointKind::Custom("manual".to_owned()),
+                    title: point.title,
+                    navigation: point.navigation,
+                });
+            }
+        }
+        trip.edit(&shown, &route)?;
         Ok(snapshot(&trip))
     }
 
