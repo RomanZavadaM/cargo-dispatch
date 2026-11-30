@@ -398,7 +398,7 @@ mod tests {
         let mut candidate = candidate(trip, 1, None, 7, points(1, 2));
         candidate.route_geometry = Some(TripRoadGeometry {
             routing: TripRoutingIdentity {
-                engine: "valhalla".to_owned(),
+                engine: "synthetic-test".to_owned(),
                 engine_version: "3.9.2".to_owned(),
                 map_dataset_id: "fixture".to_owned(),
                 profile_fingerprint: "profile".to_owned(),

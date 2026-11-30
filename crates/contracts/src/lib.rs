@@ -715,7 +715,7 @@ mod tests {
     fn road_geometry_requires_identity_and_bounded_points() {
         let mut geometry = TripRoadGeometry {
             routing: TripRoutingIdentity {
-                engine: "valhalla".to_owned(),
+                engine: "synthetic-test".to_owned(),
                 engine_version: "3.9.2".to_owned(),
                 map_dataset_id: "dataset-a".to_owned(),
                 profile_fingerprint: "abc".to_owned(),
