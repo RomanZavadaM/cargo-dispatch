@@ -448,6 +448,8 @@ try {
   console.log("PASS the detached point is saved");
   await expect('ui.checkPart().textContent.includes("Маршрут змінено") && ui.address() === ""',
     "a changed route marks the typed figures and drops the old address");
+  await expect(`ui.checkPart().textContent.includes("Лінія з файла не відповідає")
+    && document.querySelector(".map-route") === null`, "a changed route drops the line of the file");
   await click('ui.button(ui.checkPart(), "Значення чинні й для цього маршруту")');
   await waitFor("confirmed figures", '!ui.checkPart().textContent.includes("Маршрут змінено")');
   await idle();

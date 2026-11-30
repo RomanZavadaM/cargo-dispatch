@@ -562,7 +562,7 @@ fn row(key: K) -> [&'static str; 8] {
             "已从文件添加路线线条",
         ],
         K::LineOutdated => [
-            "Маршрут змінено: лінія з файла в пакет не ввійде. Завантажте файл ще раз.",
+            "Лінія з файла не відповідає новому маршруту й у пакет не ввійде. Завантажте файл ще раз.",
             "The route changed: the line from the file will not go into the package. Load the file again.",
             "Route geändert: die Linie aus der Datei kommt nicht ins Paket. Laden Sie die Datei erneut.",
             "Itinéraire modifié : le tracé du fichier n’ira pas dans le paquet. Rechargez le fichier.",
