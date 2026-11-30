@@ -2,15 +2,14 @@
 
 use crate::i18n::UiLocale;
 use crate::orders_i18n::{K, text};
-use crate::package_draft::{cargo_rows, profile_from, snapshot};
+use crate::package_draft::{cargo_rows, snapshot};
 use crate::paste::paste_field;
-use crate::{CargoDraft, RoutingProfileDraft, invoke};
+use crate::{CargoDraft, invoke};
 use cargo_dispatch_planner_ui_contracts::{
     AppliedPlanView, ApplyPlanInput, FiguresDraft, InputOrder, InputPlace, InputProblem,
     InputProblemKind, Money, PackageDraft, PlaceView, PlanKind, PlanProposalSetView,
     PlanProposalView, PlanStopAction, PlanStopRef, PlannerPackageCargoInput, PlannerRouteView,
-    PlannerRoutingProfileInput, PlannerTollPreference, PlanningInput, PlanningStateView,
-    ProposeInput, RoadState, SkipReason, VehicleType, localize_problem,
+    PlanningInput, PlanningStateView, ProposeInput, SkipReason, VehicleType, localize_problem,
 };
 use leptos::{prelude::*, task::spawn_local};
 use std::collections::BTreeSet;
@@ -108,29 +107,6 @@ fn cargo_draft(cargo: PlannerPackageCargoInput) -> CargoDraft {
     }
 }
 
-fn profile_draft(profile: &PlannerRoutingProfileInput) -> RoutingProfileDraft {
-    let choice = |value: bool| if value { "yes" } else { "no" }.to_owned();
-    RoutingProfileDraft {
-        height_m: shown(profile.height_m),
-        width_m: shown(profile.width_m),
-        length_m: shown(profile.length_m),
-        gross_weight_t: shown(profile.gross_weight_t),
-        axle_load_t: shown(profile.axle_load_t),
-        axle_count: shown(profile.axle_count),
-        hazmat: choice(profile.hazmat),
-        hgv: choice(profile.hgv),
-        exclude_unpaved: choice(profile.exclude_unpaved),
-        prefer_truck_routes: choice(profile.prefer_truck_routes),
-        toll_preference: match profile.toll_preference {
-            PlannerTollPreference::Allow => "allow",
-            PlannerTollPreference::PreferAvoid => "prefer_avoid",
-            PlannerTollPreference::Avoid => "avoid",
-        }
-        .to_owned(),
-        max_speed_kmh: shown(profile.max_speed_kmh),
-    }
-}
-
 fn field(
     panel: Panel,
     label: K,
@@ -182,7 +158,7 @@ fn place_fields(
         }
     };
     view! {
-        <div class="routing-grid">
+        <div class="form-grid">
             {paste_field(panel.locale, panel.message, panel.error, move |found| {
                 panel.change(|input| edit(input, &|place| take_point(place, &found)));
             })}
@@ -253,7 +229,7 @@ fn order_card(panel: Panel, index: usize, order: InputOrder) -> impl IntoView {
                     {panel.say(K::Remove)}
                 </button>
             </div>
-            <div class="routing-grid">
+            <div class="form-grid">
                 {field(panel, K::Cargo, order.cargo.title.clone(), move |input, value| {
                     if let Some(order) = input.orders.get_mut(index) {
                         order.cargo.title = value;
@@ -359,7 +335,7 @@ fn type_line(locale: UiLocale, kind: &VehicleType) -> String {
 /// The list the vehicle is chosen from.
 fn type_picker(panel: Panel, current: Option<VehicleType>) -> impl IntoView {
     view! {
-        <div class="routing-grid">
+        <div class="form-grid">
             <label>
                 {panel.say(K::TypeList)}
                 <select on:change=move |event| {
@@ -449,7 +425,7 @@ fn vehicle_fields(panel: Panel, document: &PlanningInput) -> impl IntoView + use
     view! {
         <h3>{panel.say(K::Vehicle)}</h3>
         {type_picker(panel, current.clone())}
-        <div class="routing-grid">
+        <div class="form-grid">
             {field(panel, K::VehicleType, shown(vehicle.vehicle_type), |input, value| {
                 input.vehicle.vehicle_type = filled(&value);
             })}
@@ -467,7 +443,7 @@ fn vehicle_fields(panel: Panel, document: &PlanningInput) -> impl IntoView + use
             })}
         </div>
         {type_actions(panel, current)}
-        <div class="routing-grid">
+        <div class="form-grid">
             {paste_field(panel.locale, panel.message, panel.error, move |found| {
                 panel.change(|input| begin(input, &|place| take_point(place, &found)));
             })}
@@ -556,20 +532,6 @@ fn money_list(values: &[Money]) -> String {
 fn figures(locale: UiLocale, proposal: &PlanProposalView) -> Vec<String> {
     let say = |key| text(locale, key);
     let mut lines = Vec::new();
-    match (proposal.road_state, proposal.road_km, proposal.road_hours) {
-        (RoadState::Ok, Some(km), Some(hours)) => {
-            lines.push(format!(
-                "{}: {km:.0} km, {hours:.1} {}",
-                say(K::Road),
-                say(K::Hours)
-            ));
-            if hours > 9.0 {
-                lines.push(say(K::OverNineHours).to_owned());
-            }
-        }
-        (RoadState::NotRequested, ..) => lines.push(say(K::RoadNotRequested).to_owned()),
-        _ => lines.push(say(K::RoadFailed).to_owned()),
-    }
     lines.push(format!(
         "{}: {:.0} km; {}: {:.0} km",
         say(K::Straight),
@@ -615,7 +577,6 @@ pub(crate) fn OrdersPanel(
     message: RwSignal<String>,
     error: RwSignal<bool>,
     route: RwSignal<Option<PlannerRouteView>>,
-    profile: RwSignal<RoutingProfileDraft>,
     vehicle_type: RwSignal<String>,
     vehicle_types: RwSignal<Vec<VehicleType>>,
     cargos: RwSignal<Vec<CargoDraft>>,
@@ -655,7 +616,6 @@ pub(crate) fn OrdersPanel(
             &vehicle_type.get(),
             &cargos.get(),
             next_cargo_row.get(),
-            &profile.get(),
             typed_figures.get(),
         );
         waiting.set_value(Some(draft));
@@ -684,9 +644,6 @@ pub(crate) fn OrdersPanel(
         let args = serde_json::json!({});
         match invoke::<PlanningStateView, _>("planner_planning_status", &args).await {
             Ok(view) => {
-                if let Some(saved) = &view.routing_profile {
-                    profile.set(profile_draft(saved));
-                }
                 if let Some(saved) = &view.input.vehicle.vehicle_type {
                     vehicle_type.set(saved.clone());
                 }
@@ -696,7 +653,6 @@ pub(crate) fn OrdersPanel(
                     let (rows, next) = cargo_rows(draft);
                     next_cargo_row.set(next);
                     cargos.set(rows);
-                    profile.set(profile_from(&draft.profile));
                     typed_figures.set(draft.figures.clone());
                 }
                 panel.show(view);
@@ -747,7 +703,6 @@ pub(crate) fn OrdersPanel(
                 .map(|order| order.id.clone())
                 .filter(|id| panel.selected.get_untracked().contains(id))
                 .collect(),
-            routing_profile: profile.get_untracked().input().ok(),
         };
         panel.busy.set(true);
         panel.confirming.set(None);
