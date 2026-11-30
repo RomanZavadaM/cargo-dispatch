@@ -17,8 +17,8 @@ pub use input::{
 pub use places::{PastedPlace, PlaceInput, PlaceView, read_pasted_place};
 pub use planning::{
     AppliedPlanView, ApplyPlanInput, CargoRowDraft, PackageDraft, PlanKind, PlanProposalSetView,
-    PlanProposalView, PlanStopAction, PlanStopRef, PlanStopView, PlanningStateView, ProfileDraft,
-    ProposeInput, RoadState, SkipReason, SkippedOrder, UpdatePlanningInput, VehicleType,
+    PlanProposalView, PlanStopAction, PlanStopRef, PlanStopView, PlanningStateView,
+    ProposeInput, SkipReason, SkippedOrder, UpdatePlanningInput, VehicleType,
     VehicleTypeName,
 };
 pub use problems::{ProblemKind, classify_problem, localize_problem};
@@ -60,112 +60,6 @@ pub struct ReorderPointsInput {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PlannerRoutingConfigInput {
-    pub base_url: String,
-    pub map_dataset_id: String,
-    pub connect_timeout_ms: u64,
-    pub request_timeout_ms: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PlannerRoutingStatus {
-    pub base_url: String,
-    pub map_dataset_id: String,
-    pub connect_timeout_ms: u64,
-    pub request_timeout_ms: u64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum PlannerRoutingAvailabilityState {
-    NotConfigured,
-    Ok,
-    Timeout,
-    EngineUnavailable,
-    DatasetMissing,
-    EngineError,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PlannerRoutingProbeResult {
-    pub state: PlannerRoutingAvailabilityState,
-    pub engine_version: Option<String>,
-    pub tileset_last_modified: Option<u64>,
-}
-
-/// Range of `max_speed_kmh` accepted for a new routing calculation. The desktop
-/// backend enforces the same bounds through the geo contract.
-pub const MIN_ROUTING_MAX_SPEED_KMH: f64 = 10.0;
-pub const MAX_ROUTING_MAX_SPEED_KMH: f64 = 252.0;
-
-#[must_use]
-pub fn is_supported_max_speed_kmh(value: f64) -> bool {
-    (MIN_ROUTING_MAX_SPEED_KMH..=MAX_ROUTING_MAX_SPEED_KMH).contains(&value)
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum PlannerTollPreference {
-    Allow,
-    PreferAvoid,
-    Avoid,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PlannerRoutingProfileInput {
-    pub height_m: Option<f64>,
-    pub width_m: Option<f64>,
-    pub length_m: Option<f64>,
-    pub gross_weight_t: Option<f64>,
-    pub axle_load_t: Option<f64>,
-    pub axle_count: Option<u8>,
-    pub hazmat: bool,
-    pub hgv: bool,
-    pub exclude_unpaved: bool,
-    pub prefer_truck_routes: bool,
-    pub toll_preference: PlannerTollPreference,
-    pub max_speed_kmh: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PlannerRoutingPreviewInput {
-    pub profile: PlannerRoutingProfileInput,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum PlannerRoutingPreviewState {
-    Ok,
-    NotConfigured,
-    NoRoute,
-    Timeout,
-    EngineUnavailable,
-    DatasetMissing,
-    EngineError,
-    StaleDraft,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PlannerRoadGeometryPoint {
-    pub latitude: f64,
-    pub longitude: f64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PlannerRoutingPreviewView {
-    pub working_route_id: String,
-    pub revision: u64,
-    pub state: PlannerRoutingPreviewState,
-    pub engine_version: Option<String>,
-    pub map_dataset_id: Option<String>,
-    pub profile_fingerprint: String,
-    pub distance_m: Option<f64>,
-    pub duration_s: Option<f64>,
-    pub geometry: Vec<PlannerRoadGeometryPoint>,
-    pub warnings: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlannerPackageCargoInput {
     pub row_id: u64,
     pub title: String,
@@ -180,8 +74,6 @@ pub struct PlannerPackageExportInput {
     pub path: String,
     pub vehicle_type: String,
     pub cargos: Vec<PlannerPackageCargoInput>,
-    pub routing_profile: Option<PlannerRoutingProfileInput>,
-    pub routing_preview: Option<PlannerRoutingPreviewView>,
     /// Kilometres and time as typed; the service decides what the package gets.
     #[serde(default)]
     pub figures: FiguresDraft,
@@ -196,7 +88,6 @@ pub struct PlannerPackageExportResult {
     pub schema_minor: u16,
     pub point_count: usize,
     pub cargo_count: usize,
-    pub geometry_included: bool,
     /// The distance written into the package.
     pub distance_m: Option<u32>,
     /// Typed by the operator; otherwise measured in straight lines.

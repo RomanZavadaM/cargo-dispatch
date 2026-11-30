@@ -11,7 +11,7 @@ use cargo_dispatch_planner_ui_contracts::{
     AppliedPlanView, ApplyPlanInput, FigureDraft, FiguresDraft, INPUT_SCHEMA_VERSION, InputOrder,
     InputPlace, InputVehicle, MapLinkError, MapService, Money, OLDER_INPUT_SCHEMA_VERSION,
     PackageDraft, PlanKind, PlanProposalSetView, PlanProposalView, PlanStopAction, PlanStopView,
-    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput, RoadState,
+    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput,
     SkipReason, SkippedOrder, VehicleType, VehicleTypeName, parse_distance_km, parse_drive_minutes,
     parse_moment, validate_input,
 };
@@ -23,10 +23,6 @@ const PLANNING_FILE: &str = "planner-input-v1.json";
 pub(crate) struct StoredPlanning {
     #[serde(default)]
     input: PlanningInput,
-    #[serde(default)]
-    routing: Option<PlannerRoutingConfigInput>,
-    #[serde(default)]
-    routing_profile: Option<PlannerRoutingProfileInput>,
     #[serde(default)]
     cargos: Vec<PlannerPackageCargoInput>,
     #[serde(default)]
@@ -237,25 +233,6 @@ impl PlannerDesktopService {
             .clone())
     }
 
-    pub(crate) fn remember_routing(
-        &self,
-        routing: Option<PlannerRoutingConfigInput>,
-    ) -> Result<(), String> {
-        self.change_planning(|stored| stored.routing = routing)
-    }
-
-    /// Applies the routing settings of the previous session.
-    pub(crate) fn restore_routing(&self) {
-        if let Ok(StoredPlanning {
-            routing: Some(routing),
-            ..
-        }) = self.stored_planning()
-        {
-            // Settings that are no longer accepted stay in the form for correction.
-            let _ = self.configure_routing(routing);
-        }
-    }
-
     /// The vehicle of the planning document.
     pub(crate) fn vehicle(&self) -> Result<InputVehicle, String> {
         Ok(self.stored_planning()?.input.vehicle)
@@ -266,8 +243,6 @@ impl PlannerDesktopService {
         Ok(PlanningStateView {
             problems: validate_input(&stored.input),
             input: stored.input,
-            routing: stored.routing,
-            routing_profile: stored.routing_profile,
             cargos: stored.cargos,
             package: stored.package,
             vehicle_types: stored.vehicle_types,
@@ -353,9 +328,6 @@ impl PlannerDesktopService {
         &self,
         request: ProposeInput,
     ) -> Result<PlanProposalSetView, String> {
-        if let Some(profile) = request.routing_profile.clone() {
-            self.change_planning(|stored| stored.routing_profile = Some(profile))?;
-        }
         let input = self.stored_planning()?.input;
         let problems = validate_input(&input);
         if problems
@@ -435,20 +407,6 @@ impl PlannerDesktopService {
             reason: SkipReason::TooLarge,
         }));
 
-        let routing = self
-            .routing
-            .lock()
-            .map_err(|_| "Planner routing state unavailable".to_owned())?
-            .clone();
-        let road = match (routing, request.routing_profile) {
-            (Some(config), Some(profile)) => {
-                let client = ValhallaHttpClient::new(config)
-                    .map_err(|error| format!("Could not create Valhalla client: {error}"))?;
-                Some((client, routing_profile(profile)?))
-            }
-            _ => None,
-        };
-
         let mut proposals = Vec::new();
         for proposal in set.proposals {
             let places: Vec<&InputPlace> = proposal
@@ -465,32 +423,6 @@ impl PlannerDesktopService {
                 .filter(|stop| stop.action == StopAction::Pickup)
                 .map(|stop| chosen[stop.order])
                 .collect();
-
-            let mut road_state = RoadState::NotRequested;
-            let mut road_km = None;
-            let mut road_hours = None;
-            if let Some((client, profile)) = &road {
-                let mut points: Vec<GeoPoint> = places
-                    .iter()
-                    .filter_map(|place| coordinates(place))
-                    .collect();
-                if let Some(start) = start {
-                    points.insert(0, start);
-                    if input.vehicle.return_to_start {
-                        points.push(start);
-                    }
-                }
-                road_state = RoadState::Failed;
-                let request = RouteRequest::new(points, profile.clone())
-                    .map_err(|error| format!("Invalid routing preview request: {error}"))?;
-                if let Ok(result) = client.route(&request).await
-                    && result.status == NormalizedStatus::Ok
-                {
-                    road_state = RoadState::Ok;
-                    road_km = result.distance_m.map(|meters| meters / 1000.0);
-                    road_hours = result.duration_s.map(|seconds| seconds / 3600.0);
-                }
-            }
 
             let stops = proposal
                 .stops
@@ -511,9 +443,6 @@ impl PlannerDesktopService {
                 stops,
                 straight_km: proposal.straight_km,
                 empty_km: proposal.empty_km,
-                road_state,
-                road_km,
-                road_hours,
                 peak_weight_kg: proposal.peak_weight_kg,
                 peak_pallets: proposal.peak_pallets,
                 peak_volume_m3: proposal.peak_volume_litres as f64 / 1000.0,
@@ -523,26 +452,10 @@ impl PlannerDesktopService {
                 result_after_distance_cost: after_distance_cost(
                     &included,
                     input.vehicle.cost_per_km.as_ref(),
-                    road_km.unwrap_or(proposal.straight_km),
+                    proposal.straight_km,
                 ),
             });
         }
-        // With every road known, the road decides which variant is the shortest.
-        if proposals.iter().all(|item| item.road_km.is_some()) {
-            proposals.sort_by(|a, b| {
-                a.road_km
-                    .unwrap_or(f64::MAX)
-                    .total_cmp(&b.road_km.unwrap_or(f64::MAX))
-            });
-            for (index, item) in proposals.iter_mut().enumerate() {
-                if index == 0 {
-                    item.kind = PlanKind::Shortest;
-                } else if item.kind == PlanKind::Shortest {
-                    item.kind = PlanKind::Alternative;
-                }
-            }
-        }
-
         Ok(PlanProposalSetView {
             proposals,
             skipped,
@@ -771,7 +684,7 @@ pub(crate) fn planner_planning_apply(
 mod tests {
     use super::*;
     use cargo_dispatch_planner_ui_contracts::{
-        CargoRowDraft, InputCargo, PlanStopRef, PlannerTollPreference, ProfileDraft,
+        CargoRowDraft, InputCargo, PlanStopRef,
     };
 
     fn order(id: &str, from: f64, to: f64) -> InputOrder {
@@ -820,14 +733,12 @@ mod tests {
         let set = service
             .propose(ProposeInput {
                 order_ids: vec!["A".to_owned(), "B".to_owned()],
-                routing_profile: None,
             })
             .await
             .expect("proposals");
         assert_eq!(set.skipped.len(), 1);
         assert_eq!(set.skipped[0].reason, SkipReason::MissingCoordinates);
         let best = &set.proposals[0];
-        assert_eq!(best.road_state, RoadState::NotRequested);
         let result = best
             .result_after_distance_cost
             .as_ref()
@@ -956,10 +867,6 @@ mod tests {
                 ..CargoRowDraft::default()
             }],
             next_cargo_row: 7,
-            profile: ProfileDraft {
-                height_m: "4,".to_owned(),
-                ..ProfileDraft::default()
-            },
             figures: FiguresDraft {
                 distance_km: FigureDraft {
                     value: "640,".to_owned(),
@@ -971,6 +878,14 @@ mod tests {
         };
         first.remember_package(draft.clone()).expect("remembered");
         drop(first);
+        // 0.6.0 and older also kept road settings and vehicle dimensions here.
+        let file = planning_path(&journal);
+        let mut stored: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&file).expect("stored")).expect("json");
+        stored["routing"] = serde_json::json!({"base_url": "http://127.0.0.1:9"});
+        stored["routing_profile"] = serde_json::json!({"height_m": 4.0});
+        stored["package"]["profile"] = serde_json::json!({"height_m": "4,"});
+        fs::write(&file, stored.to_string()).expect("old settings");
 
         let second = PlannerDesktopService::open(journal).expect("reopen");
         assert_eq!(second.planning_view().expect("view").package, Some(draft));
@@ -1037,7 +952,7 @@ mod tests {
     }
 
     #[test]
-    fn input_and_routing_settings_survive_a_restart() {
+    fn input_survives_a_restart() {
         let folder = std::env::temp_dir().join(format!(
             "cargo-planner-planning-{}",
             unix_time_ms().expect("clock")
@@ -1045,39 +960,11 @@ mod tests {
         let journal = folder.join(PLANNER_JOURNAL_FILE);
         let first = PlannerDesktopService::open(journal.clone()).expect("open");
         first.update_planning(input()).expect("stored");
-        first
-            .remember_routing(Some(PlannerRoutingConfigInput {
-                base_url: "http://127.0.0.1:8002".to_owned(),
-                map_dataset_id: "synthetic".to_owned(),
-                connect_timeout_ms: 1_000,
-                request_timeout_ms: 5_000,
-            }))
-            .expect("remembered");
-        first
-            .change_planning(|stored| {
-                stored.routing_profile = Some(PlannerRoutingProfileInput {
-                    height_m: Some(4.0),
-                    width_m: None,
-                    length_m: None,
-                    gross_weight_t: None,
-                    axle_load_t: None,
-                    axle_count: None,
-                    hazmat: false,
-                    hgv: true,
-                    exclude_unpaved: false,
-                    prefer_truck_routes: true,
-                    toll_preference: PlannerTollPreference::Allow,
-                    max_speed_kmh: None,
-                });
-            })
-            .expect("remembered");
         drop(first);
 
         let second = PlannerDesktopService::open(journal).expect("reopen");
         let view = second.planning_view().expect("view");
         assert_eq!(view.input, input());
-        assert_eq!(view.routing_profile.expect("profile").height_m, Some(4.0));
-        assert!(second.routing.lock().expect("routing").is_some());
         let _ = fs::remove_dir_all(folder);
     }
 }

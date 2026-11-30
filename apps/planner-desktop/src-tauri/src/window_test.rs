@@ -59,7 +59,6 @@ struct Call {
 /// A service as the program starts it.
 fn started(folder: &Path) -> Arc<PlannerDesktopService> {
     let service = PlannerDesktopService::open(folder.join(PLANNER_JOURNAL_FILE)).expect("service");
-    service.restore_routing();
     Arc::new(service)
 }
 
@@ -80,19 +79,6 @@ async fn run(window: &Window, call: Call) -> Result<Value, String> {
         "planner_add_point" => answer(service.add_point(argument(args)?)),
         "planner_remove_point" => answer(service.remove_point(argument(args)?)),
         "planner_reorder_points" => answer(service.reorder(argument(args)?)),
-        "planner_routing_status" => answer(service.routing_status()),
-        "planner_configure_routing" => {
-            let input: PlannerRoutingConfigInput = argument(args)?;
-            let status = service.configure_routing(input.clone())?;
-            service.remember_routing(Some(input))?;
-            answer(Ok(status))
-        }
-        "planner_disable_routing" => {
-            service.disable_routing()?;
-            answer(service.remember_routing(None))
-        }
-        "planner_test_routing" => answer(service.test_routing().await),
-        "planner_preview_route" => answer(service.preview_route(argument(args)?).await),
         "planner_export_package" => answer(service.export_trip_package(argument(args)?)),
         "planner_pick_export_path" => {
             let path = window.folder.join(service.suggested_export_file_name()?);
