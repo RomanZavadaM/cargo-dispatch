@@ -324,7 +324,7 @@ pub struct DashboardActualContext {
 pub struct DashboardDispatchFigures {
     pub distance_m: Option<u32>,
     pub drive_minutes: Option<u32>,
-    /// The order of stops changed after the figures were entered.
+    /// The route changed after the figures were entered.
     pub order_changed: bool,
 }
 
@@ -372,6 +372,32 @@ pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>
         Some(hours * 60 + minutes)
     };
     Some((distance, minutes))
+}
+
+/// An open point to change, or a new one to append to the route.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SavePointInput {
+    pub token: String,
+    pub based_on_version: u64,
+    pub point_id: String,
+    pub is_new: bool,
+    pub title: String,
+    /// Latitude and longitude; none keeps those of an existing point.
+    pub coordinates: Option<(f64, f64)>,
+    pub address: Option<String>,
+}
+
+/// Latitude and longitude in one line, as map services show them:
+/// `50.45010, 30.52340`. The fraction is separated by a point.
+#[must_use]
+pub fn parse_coordinates(text: &str) -> Option<(f64, f64)> {
+    let mut parts = text
+        .split(|ch: char| ch == ',' || ch == ';' || ch.is_whitespace())
+        .filter(|part| !part.is_empty());
+    let latitude: f64 = parts.next()?.parse().ok()?;
+    let longitude: f64 = parts.next()?.parse().ok()?;
+    let inside = (-90.0..=90.0).contains(&latitude) && (-180.0..=180.0).contains(&longitude);
+    (parts.next().is_none() && inside).then_some((latitude, longitude))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -664,6 +690,24 @@ mod tests {
             ("", "0:00"),
         ] {
             assert_eq!(parse_figures(km, time), None, "{km} {time}");
+        }
+    }
+
+    #[test]
+    fn coordinates_are_read_from_one_line() {
+        for text in ["50.5, 30.25", "50.5,30.25", " 50.5  30.25 ", "50.5; 30.25"] {
+            assert_eq!(parse_coordinates(text), Some((50.5, 30.25)), "{text}");
+        }
+        for text in [
+            "",
+            "50.5",
+            "50,5 30,25",
+            "91, 30",
+            "50, 181",
+            "a, b",
+            "1 2 3",
+        ] {
+            assert_eq!(parse_coordinates(text), None, "{text}");
         }
     }
 }

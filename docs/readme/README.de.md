@@ -4,7 +4,7 @@
 
 Disposition für eine Frachtflotte: Tour planen, zur Durchführung übergeben, mit dem Fahrer in Verbindung bleiben und den tatsächlichen Ablauf festhalten. Hauptentwicklungssprache ist **Rust**.
 
-**Stabile Version: [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stabile Version: [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Bestandteile
 
@@ -36,6 +36,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - Dateien an den Fahrer; Dateien, Fotos und Videos vom Fahrer;
 - ermittelt die Adresse des Computers im lokalen Netz selbst; die Verbindungsart lässt sich ohne manuelles Abschalten wechseln;
 - Fehlermeldungen in der Oberflächensprache; Positionszeit, Dateigröße und Punktname in Klartext.
+- der Disponent ändert offene Punkte, fügt neue hinzu und trägt Kilometer und Zeit der Tour ein.
 
 **Planner**
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.

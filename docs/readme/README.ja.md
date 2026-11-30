@@ -4,7 +4,7 @@
 
 貨物車両の配車システムです。運行を計画し、実行に引き渡し、ドライバーと連絡を取り、実際の経過を記録します。主な開発言語は **Rust** です。
 
-**安定版：[v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
+**安定版：[v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
 
 ## 構成
 
@@ -36,6 +36,7 @@
 - ドライバーへのファイル送信、ドライバーからのファイル・写真・動画の受信；
 - ローカルネットワーク内のコンピュータのアドレスを自動で調べ、接続方法は手動で停止せずに切り替えられます；
 - エラーメッセージは画面の言語で表示し、位置の時刻・ファイルサイズ・地点名を分かりやすく表示します。
+- 配車担当者が未完了の地点を編集・追加し、運行の距離と時間を入力できます。
 
 **Planner**
 - 注文ファイル（JSON、人と AI 共通）または手入力。積載量を考慮した最大3つのルート案を選んで運行に反映。入力内容は保持されます。

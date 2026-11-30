@@ -4,7 +4,7 @@
 
 Régulation d'une flotte de fret : planifier un trajet, le confier à l'exécution, rester en contact avec le conducteur et consigner ce qui s'est réellement passé. Le langage principal de développement est **Rust**.
 
-**Version stable : [v0.5.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.5.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Version stable : [v0.6.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.6.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Composants
 
@@ -36,6 +36,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - fichiers vers le conducteur ; fichiers, photos et vidéos reçus du conducteur ;
 - trouve lui-même l'adresse de l'ordinateur sur le réseau local ; le mode de liaison change sans arrêt manuel;
 - messages d'erreur dans la langue de l'interface ; heure de position, taille de fichier et nom du point en clair.
+- le répartiteur modifie les points ouverts, en ajoute et saisit les kilomètres et le temps du trajet.
 
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.

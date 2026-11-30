@@ -14,13 +14,13 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardVehicleRoutingProfile, DispatchFiguresInput, GatewayStatus, ListenerMode,
     ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile,
     RegisterTripInput, ReorderRouteInput, RoutingAvailabilityState, RoutingProbeResult,
-    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SessionInput, SessionStatus,
-    StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
+    RoutingStatus, RoutingTollPreference, SaveDocumentInput, SavePointInput, SessionInput,
+    SessionStatus, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
     UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
-    local_lan_addresses,
+    OperatorPoint, local_lan_addresses,
 };
 use cargo_dispatch_domain::{DocumentId, DriverEndpointId, PointId, TripId};
 use cargo_dispatch_geo::{
@@ -493,7 +493,13 @@ impl DesktopControlService {
             tokio::task::spawn_blocking(move || browser.apply_package(&link, &package))
                 .await
                 .map_err(|error| format!("Не вдалося виконати читання пакета: {error}"))?
-                .map_err(|error| format!("Не вдалося застосувати пакет: {error}"))?;
+                .map_err(|error| {
+                    if error.to_string().contains("LocalEditsRequireReview") {
+                        "Пакет не застосовано: маршрут цього рейсу вже змінено в Control".to_owned()
+                    } else {
+                        format!("Не вдалося застосувати пакет: {error}")
+                    }
+                })?;
             return Ok(OpenedPackage {
                 status: self.status().await?,
                 token: open,
@@ -1087,6 +1093,61 @@ impl DesktopControlService {
         self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
+    async fn save_point(&self, input: SavePointInput) -> Result<TripDashboard, String> {
+        let title = input.title.trim().to_owned();
+        if title.is_empty() {
+            return Err("Кожна точка рейсу повинна мати назву".to_owned());
+        }
+        let address = optional_text(input.address);
+        let navigation = match input.coordinates {
+            Some((latitude, longitude)) => Some(TripNavigationTarget {
+                latitude_e7: coordinate_e7(latitude, 90.0, "широти")?,
+                longitude_e7: coordinate_e7(longitude, 180.0, "довготи")?,
+                address,
+            }),
+            None if input.is_new || address.is_some() => {
+                return Err("Некоректна точка: потрібні координати".to_owned());
+            }
+            None => None,
+        };
+        let before = self.dashboard(&input.token)?.local_route_revision;
+        let snapshot = self
+            .browser
+            .save_session_point(
+                &input.token,
+                input.based_on_version,
+                OperatorPoint {
+                    point_id: point_id(input.point_id.trim())?,
+                    is_new: input.is_new,
+                    title,
+                    navigation,
+                },
+            )
+            .map_err(|error| match error.to_string().as_str() {
+                "stale plan version" => {
+                    "Рейс отримав нову версію плану. Перегляньте її й внесіть значення ще раз."
+                        .to_owned()
+                }
+                "completed point" => "Виконану точку не можна змінити.".to_owned(),
+                _ => format!("Control не зберіг точку: {error}"),
+            })?;
+        let profile = self
+            .browser
+            .session_active_routing_profile(&input.token)
+            .map_err(|error| format!("Не вдалося прочитати routing context рейсу: {error}"))?;
+        // The point is saved; a failed road calculation does not undo it.
+        if profile.is_some()
+            && snapshot.local_route_revision != before
+            && let Ok(outcome) = self
+                .browser
+                .recalculate_session_route_live(&input.token)
+                .await
+        {
+            return self.dashboard_from_snapshot(&input.token, outcome.snapshot);
+        }
+        self.dashboard_from_snapshot(&input.token, snapshot)
+    }
+
     async fn add_operator_document(
         &self,
         input: OperatorDocumentInput,
@@ -1262,6 +1323,14 @@ fn set_trip_figures(
     state: State<'_, DesktopControlService>,
 ) -> Result<TripDashboard, String> {
     state.set_figures(input)
+}
+
+#[tauri::command]
+async fn save_trip_point(
+    input: SavePointInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<TripDashboard, String> {
+    state.save_point(input).await
 }
 
 #[tauri::command]
@@ -1455,6 +1524,7 @@ pub fn run() {
             trip_dashboard,
             reorder_trip_route,
             set_trip_figures,
+            save_trip_point,
             update_routing_context,
             send_operator_document,
         ])
@@ -1720,6 +1790,62 @@ mod tests {
         );
         let removed = service.set_figures(figures(2, None)).expect("removed");
         assert!(removed.dispatch_figures.is_none());
+        service
+            .set_figures(figures(2, Some(512_500)))
+            .expect("figures again");
+
+        let added = id_hex([75; 16]);
+        let save =
+            |version: u64, id: &str, is_new: bool, title: &str, coordinates| SavePointInput {
+                token: token.clone(),
+                based_on_version: version,
+                point_id: id.to_owned(),
+                is_new,
+                title: title.to_owned(),
+                coordinates,
+                address: None,
+            };
+        let outdated = service
+            .save_point(save(1, &added, true, "Yard", Some((50.5, 30.25))))
+            .await
+            .expect_err("a point for an older plan is refused");
+        assert!(outdated.contains("нову версію плану"), "{outdated}");
+        let nowhere = service
+            .save_point(save(2, &added, true, "Yard", None))
+            .await
+            .expect_err("a new point needs coordinates");
+        assert!(nowhere.contains("Некоректна точка"), "{nowhere}");
+        let extended = service
+            .save_point(save(2, &added, true, "Yard", Some((50.5, 30.25))))
+            .await
+            .expect("added point");
+        assert_eq!(extended.points.len(), 2);
+        assert_eq!(
+            (
+                extended.points[1].sequence,
+                extended.points[1].title.as_str()
+            ),
+            (2, "Yard")
+        );
+        assert!(
+            extended
+                .dispatch_figures
+                .expect("figures stay")
+                .order_changed
+        );
+        // Without new coordinates the old ones stay.
+        let renamed = service
+            .save_point(save(2, &added, false, "Yard, gate 1", None))
+            .await
+            .expect("renamed point");
+        assert_eq!(renamed.points[1].title, "Yard, gate 1");
+        let navigation = renamed.points[1].navigation.as_ref().expect("coordinates");
+        assert!((navigation.latitude - 50.5).abs() < 0.000_001);
+        let refused = service
+            .open_package(third.clone(), token.clone())
+            .await
+            .expect_err("a new plan does not silently replace a local edit");
+        assert!(refused.contains("вже змінено"), "{refused}");
 
         let stale = service
             .open_package(first, token.clone())

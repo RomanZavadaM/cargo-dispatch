@@ -26,13 +26,19 @@ pub enum ProblemKind {
     Package,
     PackageVersion,
     PlanChanged,
+    PointCompleted,
+    LocalRouteEdits,
 }
 
 /// Fragments of service messages. The first match wins.
 const FRAGMENTS: &[(&str, ProblemKind)] = &[
     ("запам'ятати рейси", ProblemKind::TripData),
+    ("вже змінено в Control", ProblemKind::LocalRouteEdits),
     ("версія пакета", ProblemKind::PackageVersion),
     ("нову версію плану", ProblemKind::PlanChanged),
+    ("Виконану точку", ProblemKind::PointCompleted),
+    ("не зберіг точку", ProblemKind::TripData),
+    ("Некоректна точка", ProblemKind::InvalidInput),
     ("кілометри й час", ProblemKind::TripData),
     ("пакет", ProblemKind::Package),
     ("Некоректна LAN-адреса", ProblemKind::Sharing),
@@ -270,6 +276,26 @@ fn texts(kind: ProblemKind) -> [&'static str; 8] {
             "운행에 새 계획이 적용되었습니다. 확인한 뒤 값을 다시 입력하세요.",
             "運行に新しい計画が適用されました。確認してから値をもう一度入力してください。",
             "该行程已收到更新的计划。请查看后重新输入数值。",
+        ],
+        ProblemKind::PointCompleted => [
+            "Виконану точку не можна змінити.",
+            "A completed point cannot be changed.",
+            "Ein erledigter Punkt kann nicht geändert werden.",
+            "Un point terminé ne peut pas être modifié.",
+            "Un punto completado no se puede modificar.",
+            "완료된 지점은 변경할 수 없습니다.",
+            "完了した地点は変更できません。",
+            "已完成的停靠点无法修改。",
+        ],
+        ProblemKind::LocalRouteEdits => [
+            "Пакет не застосовано: маршрут цього рейсу вже змінено в Control.",
+            "The package was not applied: the route of this trip was already changed in Control.",
+            "Das Paket wurde nicht übernommen: die Route dieser Tour wurde bereits in Control geändert.",
+            "Le paquet n’a pas été appliqué : le trajet a déjà été modifié dans Control.",
+            "El paquete no se aplicó: la ruta de este viaje ya se cambió en Control.",
+            "패키지를 적용하지 않았습니다. 이 운행의 경로가 이미 Control에서 변경되었습니다.",
+            "パッケージは適用されませんでした。この運行の経路は Control ですでに変更されています。",
+            "未应用行程包：该行程的路线已在 Control 中修改。",
         ],
         ProblemKind::Window => [
             "Не вдалося відкрити чи показати вікно рейсу.",

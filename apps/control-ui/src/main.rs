@@ -11,9 +11,9 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardVehicleRoutingProfile, DispatchFiguresInput, ListenerMode, OpenPackageInput,
     OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
     RoutingAvailabilityState, RoutingProbeResult, RoutingTollPreference, SaveDocumentInput,
-    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateRoutingContextInput,
-    UpdateSessionMetadataInput, format_file_size, is_supported_max_speed_kmh, parse_figures,
-    point_label,
+    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
+    UpdateRoutingContextInput, UpdateSessionMetadataInput, format_file_size,
+    is_supported_max_speed_kmh, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -758,6 +758,78 @@ fn submit_routing_context(
     });
 }
 
+/// The point being edited: of which trip and plan version.
+#[derive(Clone)]
+struct PointTarget {
+    token: String,
+    version: u64,
+    point_id: String,
+    is_new: bool,
+}
+
+/// The point form lives outside the part that is redrawn every two seconds.
+#[derive(Clone, Copy)]
+struct PointEditor {
+    target: RwSignal<Option<PointTarget>>,
+    title: RwSignal<String>,
+    coordinates: RwSignal<String>,
+    address: RwSignal<String>,
+}
+
+impl PointEditor {
+    fn new() -> Self {
+        Self {
+            target: RwSignal::new(None),
+            title: RwSignal::new(String::new()),
+            coordinates: RwSignal::new(String::new()),
+            address: RwSignal::new(String::new()),
+        }
+    }
+
+    fn open(self, target: PointTarget, point: Option<&DashboardPoint>) {
+        let navigation = point.and_then(|point| point.navigation.as_ref());
+        self.title
+            .set(point.map(|point| point.title.clone()).unwrap_or_default());
+        self.coordinates.set(
+            navigation
+                .map(|nav| format!("{:.7}, {:.7}", nav.latitude, nav.longitude))
+                .unwrap_or_default(),
+        );
+        self.address.set(
+            navigation
+                .and_then(|nav| nav.address.clone())
+                .unwrap_or_default(),
+        );
+        self.target.set(Some(target));
+    }
+
+    /// `None` when a field cannot be saved.
+    fn input(self) -> Option<SavePointInput> {
+        let target = self.target.get_untracked()?;
+        let title = self.title.get_untracked().trim().to_owned();
+        let typed = self.coordinates.get_untracked();
+        let coordinates = if typed.trim().is_empty() {
+            None
+        } else {
+            Some(parse_coordinates(&typed)?)
+        };
+        let address = self.address.get_untracked().trim().to_owned();
+        let address = (!address.is_empty()).then_some(address);
+        if title.is_empty() || (coordinates.is_none() && (target.is_new || address.is_some())) {
+            return None;
+        }
+        Some(SavePointInput {
+            token: target.token,
+            based_on_version: target.version,
+            point_id: target.point_id,
+            is_new: target.is_new,
+            title,
+            coordinates,
+            address,
+        })
+    }
+}
+
 #[derive(Clone)]
 struct ManualPointDraft {
     point_id: String,
@@ -932,6 +1004,7 @@ fn ControlApp() -> impl IntoView {
 
     let figure_km = RwSignal::new(String::new());
     let figure_time = RwSignal::new(String::new());
+    let point_editor = PointEditor::new();
     // Changes only with another trip or other saved figures, not on every refresh,
     // so that typing is not overwritten.
     let saved_figures = Memo::new(move |_| {
@@ -981,6 +1054,43 @@ fn ControlApp() -> impl IntoView {
             error,
             locale,
         );
+    };
+
+    let save_point = move |_: leptos::ev::MouseEvent| {
+        let Some(input) = point_editor.input() else {
+            message.set(strings(locale.get_untracked()).point_invalid.to_owned());
+            error.set(true);
+            return;
+        };
+        spawn_local(async move {
+            match invoke::<TripDashboard, _>(
+                "save_trip_point",
+                &serde_json::json!({ "input": input }),
+            )
+            .await
+            {
+                Ok(current) => {
+                    point_editor.target.set(None);
+                    // Another trip may have been chosen while saving.
+                    if current.trip_id
+                        == dashboard.with_untracked(|shown| {
+                            shown
+                                .as_ref()
+                                .map(|trip| trip.trip_id.clone())
+                                .unwrap_or_default()
+                        })
+                    {
+                        dashboard.set(Some(current));
+                    }
+                    message.set(strings(locale.get_untracked()).point_saved.to_owned());
+                    error.set(false);
+                }
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                }
+            }
+        });
     };
 
     Effect::new(move |_| {
@@ -2611,6 +2721,44 @@ fn ControlApp() -> impl IntoView {
                 </div>
             </div>
 
+            <div class="access-dialog" class:open=move || point_editor.target.with(Option::is_some)>
+                <div class="access-box">
+                    <div class="access-head">
+                        <h2>{move || strings(locale.get()).point_form}</h2>
+                        <button type="button" on:click=move |_| point_editor.target.set(None)>
+                            {move || strings(locale.get()).close}
+                        </button>
+                    </div>
+                    <label>
+                        {move || strings(locale.get()).point_title}
+                        <input type="text"
+                            prop:value=move || point_editor.title.get()
+                            on:input=move |event| point_editor.title.set(event_target_value(&event))
+                        />
+                    </label>
+                    <label>
+                        {move || strings(locale.get()).point_coordinates}
+                        <input type="text" placeholder="50.45010, 30.52340"
+                            prop:value=move || point_editor.coordinates.get()
+                            on:input=move |event| point_editor.coordinates.set(event_target_value(&event))
+                        />
+                    </label>
+                    <label>
+                        {move || strings(locale.get()).address_optional}
+                        <input type="text"
+                            prop:value=move || point_editor.address.get()
+                            on:input=move |event| point_editor.address.set(event_target_value(&event))
+                        />
+                    </label>
+                    <p class="note">{move || strings(locale.get()).point_hint}</p>
+                    <div class="actions">
+                        <button class="primary" type="button" on:click=save_point>
+                            {move || strings(locale.get()).save}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <section id="control-map-section">
                 <h2>{move || strings(locale.get()).trip_map}</h2>
                 <div id="control-map" class="trip-map" aria-label=move || strings(locale.get()).active_trip_map>
@@ -2830,7 +2978,16 @@ fn ControlApp() -> impl IntoView {
                             <div>
                                 <For
                                     each=move || route_rows.clone()
-                                    key=|point| point.point_id.clone()
+                                    key=move |point| {
+                                        format!(
+                                            "{}|{version}|{revision}|{}|{}|{}|{:?}",
+                                            point.point_id,
+                                            point.completed,
+                                            point.sequence,
+                                            point.title,
+                                            point.navigation
+                                        )
+                                    }
                                     children=move |point| {
                                         let point_id_up = point.point_id.clone();
                                         let point_id_down = point.point_id.clone();
@@ -2838,6 +2995,7 @@ fn ControlApp() -> impl IntoView {
                                         let open_down = open_points.clone();
                                         let navigation = point.navigation.clone();
                                         let completed = point.completed;
+                                        let edited = point.clone();
                                         view! {
                                             <div class="point">
                                                 <strong>{format!("{}. {}", point.sequence, point.title)}</strong>
@@ -2905,12 +3063,47 @@ fn ControlApp() -> impl IntoView {
                                                         >
                                                             "↓"
                                                         </button>
+                                                        <button
+                                                            type="button"
+                                                            on:click=move |_| {
+                                                                point_editor.open(
+                                                                    PointTarget {
+                                                                        token: selected_token.get_untracked(),
+                                                                        version,
+                                                                        point_id: edited.point_id.clone(),
+                                                                        is_new: false,
+                                                                    },
+                                                                    Some(&edited),
+                                                                );
+                                                            }
+                                                        >
+                                                            {move || strings(locale.get()).edit_point}
+                                                        </button>
                                                     </span>
                                                 })}
                                             </div>
                                         }
                                     }
                                 />
+                            </div>
+
+                            <div class="actions">
+                                <button
+                                    type="button"
+                                    on:click=move |_| {
+                                        point_editor.open(
+                                            PointTarget {
+                                                token: selected_token.get_untracked(),
+                                                version,
+                                                point_id: cargo_control_random_id(),
+                                                is_new: true,
+                                            },
+                                            None,
+                                        );
+                                    }
+                                >
+                                    {move || strings(locale.get()).add_point}
+                                </button>
                             </div>
 
                             <h3>{move || strings(locale.get()).latest_driver_position}</h3>
