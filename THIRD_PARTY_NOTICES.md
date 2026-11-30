@@ -5,10 +5,8 @@ cargo-dispatch може містити або розповсюджуватися
 ## Rust crates
 Файловий обмін використовує crates.io: serde і serde_json для опису рейсу (MIT або Apache-2.0), sha2 для відбитка плану (MIT або Apache-2.0), tempfile для запису без перезапису наявних даних (MIT або Apache-2.0) та zip для переносного архіву (MIT). Перелік версій і непрямих залежностей фіксує Cargo.lock. Ліцензії й повідомлення про вразливості перевіряються під час збірки.
 
-### Planner Valhalla HTTP transport
-- `reqwest 0.13.5` — MIT або Apache-2.0; уже є в dependency graph Control Gateway, тепер напряму використовується Planner geo layer для HTTPS/HTTP звернень до налаштованого оператором Valhalla.
-- Runtime transport звертається лише до Valhalla `/status` для доступності/версії tileset і `/route` для маршруту. URL Valhalla та ідентифікатор набору карт задаються runtime-конфігурацією; код не підставляє вигаданих параметрів автомобіля.
-- Маршрутний запит передає налаштованому Valhalla координати точок і лише ті обмеження автомобіля, які реально задані. Реальні production endpoint/дані/секрети в репозиторії не зберігаються.
+### Коротке посилання Google Maps у Planner
+- `reqwest 0.13.5` — MIT або Apache-2.0; geo layer звертається ним лише за адресою переспрямування короткого посилання, яке вставив оператор; сторінка не читається.
 
 ### Control loopback HTTP boundary
 - `axum 0.8.9` — MIT, crates.io / upstream `tokio-rs/axum`; HTTP router/server boundary усередині Control.
@@ -52,7 +50,6 @@ cargo-dispatch може містити або розповсюджуватися
 ## Дані
 - Базова карта використовує стандартні raster tiles OpenStreetMap через `https://tile.openstreetmap.org/{z}/{x}/{y}.png`; дані OpenStreetMap поширюються за ODbL і у Control, Driver Browser і native Android map показується атрибуція «© OpenStreetMap contributors». Це runtime network request до стороннього tile service: провайдер бачить IP клієнта та запитану область карти. Driver Browser використовує звичайний browser User-Agent + cross-origin origin Referer; головні вікна Control і Planner ідентифікуються як `CargoDispatchControl/0.6.0` та `CargoDispatchPlanner/0.6.0` (+https://github.com/RomanZavadaM/cargo-dispatch); окремі вікна рейсових сесій Control власного ідентифікатора поки не задають. Browser cache не обходиться, bulk/offline prefetch не виконується; недоступність tiles не повинна блокувати route/files/media.
 - Реальні дані користувачів (авто, водії, заявки, координати) у репозиторії не зберігаються.
-
 
 ## CI / build-only tools
 Ці компоненти використовуються лише під час збірки й перевірок та не входять до runtime-продукту.

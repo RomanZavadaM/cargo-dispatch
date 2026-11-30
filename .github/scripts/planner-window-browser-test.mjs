@@ -53,17 +53,14 @@ const bridge = `
     packagePart: () => ui.section("Пакет рейсу"),
     checkPart: () => ui.section("Перевірка маршруту в сторонніх сервісах"),
     address: () => ui.checkPart().querySelector("input[readonly]")?.value ?? "",
-    routingPart: () => ui.section("Valhalla — дорожній preview"),
     typeList: () => ui.field(ui.orderPart(), "Обрати зі списку"),
     types: () => [...ui.typeList().options].slice(1).map(option => option.value).join("|"),
     rows: () => [...document.querySelectorAll(".package-cargo")],
-    // Everything the operator sees in the package section and the vehicle parameters.
+    // Everything the operator sees in the package section and the typed figures.
     shown: () => JSON.stringify({
       vehicle: ui.field(ui.packagePart(), "Тип / клас транспорту для планування").value,
       figures: [...ui.checkPart().querySelectorAll("input:not([readonly])")].map(item => item.value),
       rows: ui.rows().map(row => [...row.querySelectorAll("input, select")].map(item => item.value)),
-      profile: [...ui.routingPart().querySelectorAll(".routing-grid")[1]
-        .querySelectorAll("input, select")].map(item => item.value),
     }),
   };
 `;
@@ -255,10 +252,10 @@ try {
   await expect('ui.orderPart().textContent.includes("S2: бракує координат")',
     "an order without coordinates is named as left out");
 
-  await type('ui.field(ui.orders()[1].querySelectorAll(".routing-grid")[1], "Широта")', "50.2");
+  await type('ui.field(ui.orders()[1].querySelectorAll(".form-grid")[1], "Широта")', "50.2");
   await key("Tab", 9);
   await idle();
-  await type('ui.field(ui.orders()[1].querySelectorAll(".routing-grid")[1], "Довгота")', "30,4");
+  await type('ui.field(ui.orders()[1].querySelectorAll(".form-grid")[1], "Довгота")', "30,4");
   await key("Tab", 9);
   await idle();
   await expect("ui.variants().length === 0", "a corrected order drops the outdated variants");
@@ -270,7 +267,7 @@ try {
 
   // What is copied in Google Maps goes into one field.
   const pasteName = "З Google Maps: вставте посилання або координати";
-  const delivery = 'ui.orders()[0].querySelectorAll(".routing-grid")[2]';
+  const delivery = 'ui.orders()[0].querySelectorAll(".form-grid")[2]';
   const paste = async (scope, text) => {
     await evaluate(`{ const item = ui.field(${scope}, "${pasteName}"); item.focus(); item.select(); } true`);
     await send("Input.insertText", { text });
@@ -370,20 +367,6 @@ try {
   const removedRow = state.package.cargos[2].row_id;
   await click('ui.button(ui.rows()[2], "Видалити вантаж")');
   await waitFor("two rows", "ui.rows().length === 2");
-  await type('ui.field(ui.routingPart(), "Висота, м")', "4,2");
-  await expect('ui.field(ui.routingPart(), "Висота, м").value === "4,2"', "a decimal can be typed key by key");
-  const parameters = 'ui.routingPart().querySelectorAll(".routing-grid")[1]';
-  for (const [name, value] of [
-    ["ADR / небезпечний вантаж", "no"], ["Вантажний режим HGV", "yes"],
-    ["Виключати ґрунтові дороги", "no"], ["Надавати перевагу вантажним дорогам", "yes"],
-    ["Платні дороги", "allow"],
-  ]) await choose(`ui.field(${parameters}, "${name}")`, value);
-  await type('ui.field(ui.routingPart(), "Адреса Valhalla")', "http://127.0.0.1:9");
-  await type('ui.field(ui.routingPart(), "ID набору карт")', "synthetic");
-  await click('ui.button(ui.routingPart(), "Застосувати налаштування")');
-  await waitFor("routing configured", 'document.body.innerText.includes("Valhalla налаштовано.")');
-  await idle();
-
   // The route of four points from the place of the vehicle, in both services.
   await click('ui.button(ui.checkPart(), "Google Maps (легковий)")');
   await waitFor("the Google address",
@@ -429,9 +412,6 @@ try {
     "figures of an unchanged route are not marked after a restart");
   await expect('ui.types() === "тент 20 т|реф 10 т" && ui.typeList().value === "тент 20 т"',
     "the vehicle types come back with the last used first");
-  await expect(`ui.field(ui.routingPart(), "Адреса Valhalla").value === "http://127.0.0.1:9/"
-    && ui.field(ui.routingPart(), "ID набору карт").value === "synthetic"`,
-    "the routing settings come back");
 
   await click('ui.button(ui.packagePart(), "Додати вантаж")');
   await waitFor("a new row", "ui.rows().length === 3");

@@ -41,7 +41,6 @@
 **Planner**
 - 订单文件（JSON，人与 AI 通用）或手动录入；按载量给出最多三个路线方案，选定后生成行程；输入内容重启后保留。
 - 路线草稿：按坐标添加、删除、重新排序地点；草稿在重启后保留；
-- 使用明确填写的车辆参数，通过您自己的 Valhalla 服务器预览路线和道路线（未知数值不会编造）；
 - 导出包含货物、计划依据、里程和时间的行程包（ZIP，架构 1.5）；从不覆盖已有文件；
 - 从记住上次选择的列表中选车型；按重量、托盘和容积检查载量；
 - 从 Google 地图粘贴地点（链接、网址或坐标）；路线可在 Google 地图和 GraphHopper 中打开；公里数和时间可手动填写。
@@ -63,7 +62,7 @@
 
 ## 地图与路线
 
-Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。道路线需要您自己的 Valhalla 服务器；没有它行程照常工作，只是不显示道路线。Planner 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
+Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。程序本身不绘制道路线，没有道路线行程照常工作。Planner 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
 
 ## 语言
 

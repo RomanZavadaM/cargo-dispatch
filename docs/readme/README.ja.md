@@ -41,7 +41,6 @@
 **Planner**
 - 注文ファイル（JSON、人と AI 共通）または手入力。積載量を考慮した最大3つのルート案を選んで運行に反映。入力内容は保持されます。
 - 経路の下書き：座標で地点を追加・削除・並べ替え。下書きは再起動後も残ります；
-- 明示的に入力した車両条件を使い、自分の Valhalla サーバーで経路と道路線をプレビュー（不明な値は作り出しません）；
 - 貨物・計画根拠・距離・時間を含む運行パッケージ（ZIP、スキーマ 1.5）の書き出し。既存ファイルは上書きしません；
 - 車両種別は前回の選択を覚える一覧から選択。重量・パレット・容積で積載能力を確認；
 - Google マップから地点を貼り付け（リンク・住所・座標）。経路は Google マップと GraphHopper で開き、距離と時間は手入力できます。
@@ -63,7 +62,7 @@
 
 ## 地図と経路
 
-Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。道路線には自分の Valhalla サーバーが必要です。なくても運行は動作し、線だけが表示されません。Planner の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
+Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。プログラム自体は道路線を描きません。道路線がなくても運行は動作します。Planner の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
 
 ## 言語
 
