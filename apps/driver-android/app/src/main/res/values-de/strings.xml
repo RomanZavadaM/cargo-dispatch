@@ -22,6 +22,8 @@
     <string name="open_point">Noch offen</string>
     <string name="done_button">Als erledigt markieren</string>
     <string name="navigate">Im Navigator öffnen</string>
+    <string name="navigator_label">Navigations-App</string>
+    <string name="navigator_system">Wahl des Telefons</string>
     <string name="confirm_done_title">Punkt erledigt?</string>
     <string name="confirm_done_text">%1$d. %2$s. Diese Markierung lässt sich am Telefon nicht zurücknehmen.</string>
     <string name="confirm_done_button">Ja, erledigt</string>
@@ -70,5 +72,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">Tourkarte</string>
-    <string name="map_provider_note">OpenStreetMap. Die Straßenlinie erscheint, sobald der Disponent sie berechnet hat.</string>
+    <string name="map_provider_note">OpenStreetMap. Eine Straßenlinie erscheint, wenn der Disponent sie zur Tour hinzugefügt hat.</string>
 </resources>

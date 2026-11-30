@@ -4,7 +4,7 @@
 
 Despacho de una flota de carga: planificar un viaje, entregarlo para su ejecución, mantener contacto con el conductor y registrar lo que realmente ocurrió. El lenguaje principal de desarrollo es **Rust**.
 
-**Versión estable: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Versión estable: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** El desarrollo continúa; las versiones de prueba están en [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Componentes
 
@@ -38,6 +38,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 - mensajes de error en el idioma de la interfaz; hora de la posición, tamaño del archivo y nombre del punto en lenguaje claro.
 - el despachador cambia los puntos abiertos, añade otros e introduce los kilómetros y el tiempo del viaje.
 - línea de carretera del viaje actual desde un archivo GPX de otro servicio.
+- la ruta del viaje actual se abre en Google Maps y GraphHopper.
 
 **Planner**
 - archivo de pedidos (JSON, para personas e IA) o entrada manual; hasta tres variantes de ruta según la capacidad, elección y paso al viaje; lo escrito se conserva.
@@ -53,6 +54,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 - los archivos van por partes y continúan tras un corte;
 - compartir la posición; en las aplicaciones también en segundo plano, activado y detenido expresamente, con cola de reenvío;
 - marcar un punto como hecho pide confirmación; las aplicaciones ofrecen además un botón de navegador, asociar un archivo a un punto, una pantalla que se actualiza sola, la conservación del recorrido sin conexión (hasta 500 posiciones) y los archivos rechazados visibles.
+- el navegador para ir a los puntos se elige de antemano en los ajustes.
 
 ## Conexión y seguridad
 
@@ -64,7 +66,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 
 ## Mapas y rutas
 
-El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. El programa no calcula la línea de carretera: se puede tomar de un archivo GPX exportado por otro servicio; el viaje funciona sin ella. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
+El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. El programa no calcula la línea de carretera: se puede tomar de un archivo GPX exportado por otro servicio; el viaje funciona sin ella. Los botones de servicios externos de Planner y Control solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
 
 ## Idiomas
 

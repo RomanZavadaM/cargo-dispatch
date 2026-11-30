@@ -7,11 +7,11 @@ mod i18n;
 use crate::i18n::{ControlStrings, UiLocale, localize_problem, strings};
 use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
-    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode,
-    OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput,
-    ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput, StartGatewayInput,
-    StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size, parse_coordinates,
-    parse_figures, point_label,
+    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode, MapService,
+    OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute, OperatorDocumentInput,
+    PickedFile, RegisterTripInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
+    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput,
+    format_file_size, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -798,6 +798,48 @@ fn ControlApp() -> impl IntoView {
             error,
             locale,
         );
+    };
+
+    let route_address = RwSignal::new(String::new());
+    // An address built for another trip or order of points would mislead.
+    let shown_route = Memo::new(move |_| {
+        dashboard.with(|current| {
+            current.as_ref().map(|trip| {
+                (
+                    trip.trip_id.clone(),
+                    trip.trip_version,
+                    trip.local_route_revision,
+                )
+            })
+        })
+    });
+    Effect::new(move |_| {
+        shown_route.track();
+        route_address.set(String::new());
+    });
+    let open_route = move |service: MapService| {
+        let token = selected_token.get_untracked();
+        spawn_local(async move {
+            let input = OpenTripRouteInput { token, service };
+            let args = serde_json::json!({ "input": input });
+            match invoke::<OpenedRoute, _>("open_trip_route", &args).await {
+                Ok(link) => {
+                    route_address.set(link.url);
+                    let note = if link.opened {
+                        String::new()
+                    } else {
+                        strings(locale.get_untracked()).browser_failed.to_owned()
+                    };
+                    message.set(note);
+                    error.set(!link.opened);
+                }
+                Err(problem) => {
+                    route_address.set(String::new());
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                }
+            }
+        });
     };
 
     let load_line = move |_: leptos::ev::MouseEvent| {
@@ -2156,9 +2198,28 @@ fn ControlApp() -> impl IntoView {
                 <h2>{move || strings(locale.get()).live_trip}</h2>
                 <div class="actions">
                     <button type="button" on:click=refresh_dashboard>{move || strings(locale.get()).refresh}</button>
-                    <button type="button" hidden=move || dashboard.with(Option::is_none) on:click=load_line>
-                        {move || strings(locale.get()).line_load}
-                    </button>
+                </div>
+                <div class="trip-route-services" hidden=move || dashboard.with(Option::is_none)>
+                    <div class="actions">
+                        <button type="button" on:click=move |_| open_route(MapService::Google)>
+                            {move || strings(locale.get()).open_google}
+                        </button>
+                        <button type="button" on:click=move |_| open_route(MapService::GraphHopper)>
+                            {move || strings(locale.get()).open_graphhopper}
+                        </button>
+                        <button type="button" on:click=load_line>
+                            {move || strings(locale.get()).line_load}
+                        </button>
+                    </div>
+                    {move || {
+                        (!route_address.get().is_empty()).then(|| view! {
+                            <label>
+                                {move || strings(locale.get()).opened_address}
+                                <input readonly=true prop:value=move || route_address.get() />
+                            </label>
+                        })
+                    }}
+                    <p class="note">{move || strings(locale.get()).services_note}</p>
                 </div>
                 <details class="trip-figures" hidden=move || dashboard.with(Option::is_none)>
                     <summary>{move || strings(locale.get()).figures_edit}</summary>

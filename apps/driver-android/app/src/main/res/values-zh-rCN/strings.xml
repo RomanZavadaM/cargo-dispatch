@@ -22,6 +22,8 @@
     <string name="open_point">未完成</string>
     <string name="done_button">标记完成</string>
     <string name="navigate">在导航中打开</string>
+    <string name="navigator_label">导航应用</string>
+    <string name="navigator_system">由手机选择</string>
     <string name="confirm_done_title">该地点已完成？</string>
     <string name="confirm_done_text">%1$d. %2$s。此标记无法在手机上撤销。</string>
     <string name="confirm_done_button">是，已完成</string>
@@ -70,5 +72,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">行程地图</string>
-    <string name="map_provider_note">OpenStreetMap。调度员计算后显示道路线。</string>
+    <string name="map_provider_note">OpenStreetMap。调度员将道路线添加到行程后才会显示。</string>
 </resources>

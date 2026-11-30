@@ -4,7 +4,7 @@
 
 Dispatching for a cargo fleet: planning a trip, handing it over for execution, staying in touch with the driver, and recording what actually happened. The main development language is **Rust**.
 
-**Stable version: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stable version: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** Development continues; test builds are listed under [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Components
 
@@ -38,6 +38,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - error messages in the interface language; position time, file size and stop name in plain words.
 - the dispatcher edits open stops, adds new ones and enters the trip's kilometres and time.
 - a road line for the current trip from a GPX file of another service.
+- the current trip route opens in Google Maps and GraphHopper.
 
 **Planner**
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.
@@ -53,6 +54,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - files travel in parts and continue after a broken connection;
 - position sharing; in the apps also in the background, switched on and off explicitly, with a retry queue;
 - marking a stop as done asks for confirmation; the apps also offer a navigator button, attaching a file to a stop, a self-refreshing screen, keeping the travelled track without a connection (up to 500 positions) and visible refused files.
+- the navigator for going to stops is chosen in advance in the settings.
 
 ## Connection and security
 
@@ -64,7 +66,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 
 ## Maps and routes
 
-The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The program does not build a road line itself: it can be taken from a GPX file exported by another service; the trip works without it. Planner buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
+The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The program does not build a road line itself: it can be taken from a GPX file exported by another service; the trip works without it. Planner and Control buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
 
 ## Languages
 

@@ -22,6 +22,8 @@
     <string name="open_point">Pas encore fait</string>
     <string name="done_button">Marquer comme fait</string>
     <string name="navigate">Ouvrir dans le navigateur GPS</string>
+    <string name="navigator_label">Application de navigation</string>
+    <string name="navigator_system">Choix du téléphone</string>
     <string name="confirm_done_title">Point effectué ?</string>
     <string name="confirm_done_text">%1$d. %2$s. Cette validation ne peut pas être annulée depuis le téléphone.</string>
     <string name="confirm_done_button">Oui, c’est fait</string>
@@ -70,5 +72,5 @@
     <string name="size_kilobytes">%1$s Ko</string>
     <string name="size_megabytes">%1$s Mo</string>
     <string name="map_title">Carte du trajet</string>
-    <string name="map_provider_note">OpenStreetMap. Le tracé routier apparaît une fois calculé par le régulateur.</string>
+    <string name="map_provider_note">OpenStreetMap. Un tracé routier apparaît quand le régulateur l’a ajouté au trajet.</string>
 </resources>

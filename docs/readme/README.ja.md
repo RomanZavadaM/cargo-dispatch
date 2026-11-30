@@ -4,7 +4,7 @@
 
 貨物車両の配車システムです。運行を計画し、実行に引き渡し、ドライバーと連絡を取り、実際の経過を記録します。主な開発言語は **Rust** です。
 
-**安定版：[v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
+**安定版：[v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
 
 ## 構成
 
@@ -38,6 +38,7 @@
 - エラーメッセージは画面の言語で表示し、位置の時刻・ファイルサイズ・地点名を分かりやすく表示します。
 - 配車担当者が未完了の地点を編集・追加し、運行の距離と時間を入力できます。
 - 他のサービスの GPX ファイルから現在の運行の道路線を取り込みます。
+- 現在の運行経路を Google マップと GraphHopper で開けます。
 
 **Planner**
 - 注文ファイル（JSON、人と AI 共通）または手入力。積載量を考慮した最大3つのルート案を選んで運行に反映。入力内容は保持されます。
@@ -53,6 +54,7 @@
 - ファイルは分割して送受信し、接続が切れても続きから再開します；
 - 位置の送信。アプリではバックグラウンド送信も可能で、明示的に開始・停止し、再送キューがあります；
 - 地点の完了記録の前に確認します。アプリにはナビボタン、ファイルの地点への関連付け、自動更新される画面、接続がない間の移動経路の保存（最大 500 件）、受け付けられなかったファイルの表示もあります。
+- 地点へのナビアプリは設定であらかじめ選びます。
 
 ## 接続とセキュリティ
 
@@ -64,7 +66,7 @@
 
 ## 地図と経路
 
-Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。プログラム自体は道路線を計算しません。他のサービスが出力した GPX ファイルから取り込めます。道路線がなくても運行は動作します。Planner の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
+Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。プログラム自体は道路線を計算しません。他のサービスが出力した GPX ファイルから取り込めます。道路線がなくても運行は動作します。Planner と Control の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
 
 ## 言語
 

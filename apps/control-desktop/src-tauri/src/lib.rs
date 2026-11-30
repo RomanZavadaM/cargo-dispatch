@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod browser;
 mod restore;
 
 use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
@@ -1336,6 +1337,7 @@ pub fn run() {
             set_trip_figures,
             save_trip_point,
             load_trip_line,
+            browser::open_trip_route,
             send_operator_document,
         ])
         .run(tauri::generate_context!())
@@ -1426,6 +1428,70 @@ mod tests {
         export_package(&package, &draft, &route)?;
         TripFolder::import(&folder, &package)?;
         Ok((trip, folder))
+    }
+
+    #[tokio::test]
+    async fn the_route_for_a_map_service_has_the_open_points_in_their_order() {
+        use cargo_dispatch_control_ui_contracts::MapService;
+
+        let workspace = tempfile::tempdir().expect("workspace");
+        let (_, folder) = create_trip(workspace.path()).expect("trip");
+        let service = DesktopControlService::default();
+        let token = "route-link-token-0001";
+        service
+            .register_trip(RegisterTripInput {
+                folder_path: folder.to_string_lossy().into_owned(),
+                token: token.to_owned(),
+            })
+            .await
+            .expect("registered");
+
+        let refused = service.route_link(token, MapService::GraphHopper);
+        assert!(
+            refused
+                .expect_err("no coordinates")
+                .starts_with("Маршрут не відкрито")
+        );
+
+        let trip = service.dashboard(token).expect("dashboard");
+        for (index, point) in trip.points.iter().enumerate() {
+            service
+                .save_point(SavePointInput {
+                    token: token.to_owned(),
+                    based_on_version: trip.trip_version,
+                    point_id: point.point_id.clone(),
+                    is_new: false,
+                    title: point.title.clone(),
+                    // Invented coordinates.
+                    coordinates: Some((50.0, 30.0 + index as f64)),
+                    address: None,
+                })
+                .await
+                .expect("coordinates");
+        }
+        service
+            .save_point(SavePointInput {
+                token: token.to_owned(),
+                based_on_version: trip.trip_version,
+                point_id: "7b".repeat(16),
+                is_new: true,
+                title: "Added".to_owned(),
+                coordinates: Some((51.0, 31.0)),
+                address: None,
+            })
+            .await
+            .expect("added");
+        let link = service
+            .route_link(token, MapService::GraphHopper)
+            .expect("address");
+        assert!(link.starts_with(MapService::GraphHopper.address_start()));
+        assert_eq!(link.matches("point=").count(), trip.points.len() + 1);
+        assert!(link.contains("point=50.000000%2C30.000000&"));
+        assert!(
+            service
+                .route_link("unknown-token-000000", MapService::Google)
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -1673,6 +1739,69 @@ mod tests {
             .expect_err("not a package");
         assert!(problem.contains("пакет"), "{problem}");
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn a_trip_made_in_control_opens_in_a_map_service_and_takes_a_route_file()
+    -> std::io::Result<()> {
+        use cargo_dispatch_control_ui_contracts::{CreateManualTripPointInput, MapService};
+
+        let tmp = tempfile::tempdir()?;
+        let folder = tmp.path().join("manual-line-trip");
+        let service = DesktopControlService::default();
+        let token = "manual-line-token-0001";
+        // Invented places and line.
+        let point = |id: &str, longitude: f64| CreateManualTripPointInput {
+            point_id: id.repeat(16),
+            title: "Synthetic".to_owned(),
+            latitude: 50.0,
+            longitude,
+            address: None,
+        };
+        service
+            .create_manual_trip(CreateManualTripInput {
+                folder_path: folder.to_string_lossy().into_owned(),
+                token: token.to_owned(),
+                trip_id: "61".repeat(16),
+                display_name: None,
+                points: vec![point("62", 30.0), point("63", 30.1)],
+            })
+            .await
+            .expect("manual trip created");
+
+        let link = service
+            .route_link(token, MapService::GraphHopper)
+            .expect("address");
+        assert_eq!(link.matches("point=").count(), 2);
+
+        let file = tmp.path().join("route.gpx");
+        std::fs::write(
+            &file,
+            r#"<gpx version="1.1" creator="synthetic"><trk><trkseg>
+            <trkpt lat="50.0" lon="30.0"/><trkpt lat="50.05" lon="30.05"/>
+            <trkpt lat="50.0" lon="30.1"/></trkseg></trk></gpx>"#,
+        )?;
+        let shown = service.load_route_line(token, &file).expect("line");
+        assert_eq!(shown.road_geometry.expect("road line").points.len(), 3);
+        let figures = shown.dispatch_figures.expect("kilometres from the file");
+        assert!(figures.distance_m.is_some_and(|meters| meters > 7_000));
+        assert_eq!(figures.drive_minutes, None);
+
+        std::fs::write(&file, "not a route")?;
+        assert!(
+            service
+                .load_route_line(token, &file)
+                .expect_err("refused")
+                .starts_with("Не вдалося прочитати файл маршруту")
+        );
+
+        drop(service);
+        let recovered = TripFolder::open_detected(&folder)?;
+        assert_eq!(
+            recovered.state().route_geometry.expect("kept").points.len(),
+            3
+        );
+        Ok(())
     }
 
     #[tokio::test]

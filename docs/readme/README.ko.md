@@ -4,7 +4,7 @@
 
 화물 차량 배차 시스템입니다. 운행을 계획하고, 실행에 넘기고, 운전자와 연락하며, 실제 진행 상황을 기록합니다. 주 개발 언어는 **Rust**입니다.
 
-**안정 버전: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
+**안정 버전: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
 
 ## 구성
 
@@ -38,6 +38,7 @@
 - 오류 메시지는 인터페이스 언어로 표시되며, 위치 시각·파일 크기·지점 이름을 알기 쉽게 보여 줍니다.
 - 배차 담당자가 미완료 지점을 수정하고 새 지점을 추가하며 운행의 거리와 시간을 입력합니다.
 - 다른 서비스의 GPX 파일에서 현재 운행의 도로선을 불러옵니다.
+- 현재 운행 경로를 Google 지도와 GraphHopper에서 엽니다.
 
 **Planner**
 - 주문 파일(JSON, 사람과 AI 공용) 또는 직접 입력; 적재 한도를 고려한 최대 3개의 경로안, 선택 후 운행에 반영; 입력 내용은 유지됩니다.
@@ -53,6 +54,7 @@
 - 파일은 나누어 전송되며 연결이 끊기면 이어서 전송됩니다;
 - 위치 전송; 앱에서는 백그라운드 전송도 가능하며 명시적으로 켜고 끄고, 재전송 대기열이 있습니다;
 - 지점 완료 표시 전에 확인을 요청합니다. 앱에는 내비게이션 버튼, 파일의 지점 연결, 자동 갱신 화면, 연결이 없을 때의 이동 경로 보관(최대 500개 위치), 거부된 파일 표시 기능도 있습니다.
+- 지점으로 안내할 내비게이션 앱은 설정에서 미리 고릅니다.
 
 ## 연결과 보안
 
@@ -64,7 +66,7 @@
 
 ## 지도와 경로
 
-Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 프로그램은 도로선을 직접 계산하지 않으며, 다른 서비스가 내보낸 GPX 파일에서 가져올 수 있습니다. 도로선 없이도 운행은 작동합니다. Planner의 외부 서비스 버튼은 누를 때에만 경로 좌표를 보냅니다. Google 지도 짧은 링크는 지점을 알기 위해 Google에서 엽니다.
+Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 프로그램은 도로선을 직접 계산하지 않으며, 다른 서비스가 내보낸 GPX 파일에서 가져올 수 있습니다. 도로선 없이도 운행은 작동합니다. Planner와 Control의 외부 서비스 버튼은 누를 때에만 경로 좌표를 보냅니다. Google 지도 짧은 링크는 지점을 알기 위해 Google에서 엽니다.
 
 ## 언어
 

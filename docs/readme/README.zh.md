@@ -4,7 +4,7 @@
 
 货运车队调度系统：规划行程、交付执行、与司机保持联系，并记录实际情况。主要开发语言为 **Rust**。
 
-**稳定版本：[v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
+**稳定版本：[v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0)。** 开发仍在继续；测试版本见 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)。
 
 ## 组成
 
@@ -38,6 +38,7 @@
 - 错误提示使用界面语言；位置时间、文件大小和地点名称以易懂方式显示。
 - 调度员可修改未完成的停靠点、添加新点，并填写行程里程和时间。
 - 从其他服务的 GPX 文件为当前行程载入道路线。
+- 当前行程路线可在 Google 地图和 GraphHopper 中打开。
 
 **Planner**
 - 订单文件（JSON，人与 AI 通用）或手动录入；按载量给出最多三个路线方案，选定后生成行程；输入内容重启后保留。
@@ -53,6 +54,7 @@
 - 文件分段传输，连接中断后继续；
 - 上报位置；应用中还支持后台上报，需明确开启和关闭，并带有重发队列；
 - 标记地点完成前需要确认；应用还提供导航按钮、将文件关联到地点、界面自动刷新、无网络时保存行驶轨迹（最多 500 个位置）以及显示被拒收的文件。
+- 前往地点使用的导航应用在设置中预先选择。
 
 ## 连接与安全
 
@@ -64,7 +66,7 @@
 
 ## 地图与路线
 
-Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。程序本身不计算道路线，可从其他服务导出的 GPX 文件载入；没有道路线行程照常工作。Planner 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
+Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。程序本身不计算道路线，可从其他服务导出的 GPX 文件载入；没有道路线行程照常工作。Planner 和 Control 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
 
 ## 语言
 

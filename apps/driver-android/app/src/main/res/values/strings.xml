@@ -22,6 +22,8 @@
     <string name="open_point">Ще не виконано</string>
     <string name="done_button">Позначити виконаною</string>
     <string name="navigate">Відкрити в навігаторі</string>
+    <string name="navigator_label">Навігатор</string>
+    <string name="navigator_system">Вибір телефону</string>
     <string name="confirm_done_title">Точку виконано?</string>
     <string name="confirm_done_text">%1$d. %2$s. Скасувати цю позначку з телефона не можна.</string>
     <string name="confirm_done_button">Так, виконано</string>
@@ -70,5 +72,5 @@
     <string name="size_kilobytes">%1$s КБ</string>
     <string name="size_megabytes">%1$s МБ</string>
     <string name="map_title">Карта рейсу</string>
-    <string name="map_provider_note">OpenStreetMap. Лінія дороги з’являється, коли диспетчер її порахував.</string>
+    <string name="map_provider_note">OpenStreetMap. Лінія дороги є, коли диспетчер додав її до рейсу.</string>
 </resources>

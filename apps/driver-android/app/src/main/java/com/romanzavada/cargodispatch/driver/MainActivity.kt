@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.romanzavada.cargodispatch.driver.core.DriverProblem
 import com.romanzavada.cargodispatch.driver.core.FileSize
 import com.romanzavada.cargodispatch.driver.core.NavigationLinks
+import com.romanzavada.cargodispatch.driver.core.Navigator
 import com.romanzavada.cargodispatch.driver.core.SessionLink
 import com.romanzavada.cargodispatch.driver.core.SizeUnit
 import com.romanzavada.cargodispatch.driver.model.DriverDocument
@@ -425,11 +426,15 @@ private fun DriverScreen(
                     Text(stringResource(R.string.route_title), style = MaterialTheme.typography.titleLarge)
                 }
 
+                item {
+                    NavigatorCard(context)
+                }
+
                 items(trip.points, key = { it.pointId }) { point ->
                     PointCard(
                         point = point,
                         busy = state.busy,
-                        navigate = { openNavigation(context, point) },
+                        navigate = { openNavigation(context, point, NavigatorPreference.load(context)) },
                         complete = { confirmPoint = point },
                         moveUp = { viewModel.moveOpen(point.pointId, -1) },
                         moveDown = { viewModel.moveOpen(point.pointId, 1) },
@@ -456,13 +461,10 @@ private fun problemText(problem: DriverProblem): Int = when (problem) {
     DriverProblem.Unknown -> R.string.problem_unknown
 }
 
-/** Opens any installed navigator; without one, the destination opens in the browser. */
-private fun openNavigation(context: Context, point: DriverPoint) {
+/** Opens the chosen navigator; without one, the destination opens in the browser. */
+private fun openNavigation(context: Context, point: DriverPoint, navigator: Navigator) {
     val destination = point.navigation ?: return
-    val links = listOf(
-        NavigationLinks.geo(destination.latitude, destination.longitude, point.title),
-        NavigationLinks.web(destination.latitude, destination.longitude),
-    )
+    val links = NavigationLinks.links(navigator, destination.latitude, destination.longitude, point.title)
     for (link in links) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
@@ -724,6 +726,40 @@ private fun DocumentsCard(
                 }
                 Button(onClick = captureVideo, enabled = !busy) {
                     Text(stringResource(R.string.capture_video))
+                }
+            }
+        }
+    }
+}
+
+/** One choice for every stop, made in advance. */
+@Composable
+private fun NavigatorCard(context: Context) {
+    var selected by remember { mutableStateOf(NavigatorPreference.load(context)) }
+    var choosing by remember { mutableStateOf(false) }
+    val name: @Composable (Navigator) -> String = { navigator ->
+        when (navigator) {
+            Navigator.SYSTEM -> stringResource(R.string.navigator_system)
+            Navigator.GOOGLE -> "Google Maps"
+            Navigator.WAZE -> "Waze"
+        }
+    }
+    Column {
+        Text(stringResource(R.string.navigator_label), style = MaterialTheme.typography.bodySmall)
+        Box {
+            OutlinedButton(onClick = { choosing = true }) {
+                Text(name(selected))
+            }
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                Navigator.values().forEach { navigator ->
+                    DropdownMenuItem(
+                        text = { Text(name(navigator)) },
+                        onClick = {
+                            choosing = false
+                            selected = navigator
+                            NavigatorPreference.save(context, navigator)
+                        },
+                    )
                 }
             }
         }

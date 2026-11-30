@@ -22,6 +22,8 @@
     <string name="open_point">Not done yet</string>
     <string name="done_button">Mark as done</string>
     <string name="navigate">Open in navigator</string>
+    <string name="navigator_label">Navigator</string>
+    <string name="navigator_system">Phone\'s choice</string>
     <string name="confirm_done_title">Stop done?</string>
     <string name="confirm_done_text">%1$d. %2$s. You cannot undo this mark from the phone.</string>
     <string name="confirm_done_button">Yes, done</string>
@@ -70,5 +72,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">Trip map</string>
-    <string name="map_provider_note">OpenStreetMap. The road line appears once the dispatcher has calculated it.</string>
+    <string name="map_provider_note">OpenStreetMap. A road line is shown when the dispatcher has added it to the trip.</string>
 </resources>

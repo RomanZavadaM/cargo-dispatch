@@ -90,6 +90,9 @@ try {
     "document sizes use readable units");
   expect(await evaluate('!!document.querySelector(\'#points a[href^="https://www.google.com/maps/dir/"]\')'),
     "stops link to navigation");
+  await evaluate('const list = document.getElementById("navigatorSelect"); list.value = "waze"; list.dispatchEvent(new Event("change")); true');
+  expect(await evaluate('!!document.querySelector(\'#points a[href^="https://waze.com/ul?ll="]\') && !document.querySelector(\'#points a[href^="https://www.google.com/"]\') && localStorage.getItem("cargo-dispatch-driver-navigator") === "waze"'),
+    "the chosen navigator is used by every stop and remembered");
 
   const doneButton = '[...document.querySelectorAll("#points button")].find(b => b.textContent === "Позначити виконаною")';
   const before = await completed();

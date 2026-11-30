@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var cameraMode: DriverCameraMode?
     @State private var attachPointId: String?
     @State private var navigationPoint: DriverPoint?
+    @AppStorage("driver.navigator") private var navigatorChoice = NavigatorChoice.ask.rawValue
     @State private var confirmPoint: DriverPoint?
 
     var body: some View {
@@ -48,6 +49,7 @@ struct ContentView: View {
                     mapSection(trip)
                     locationSection(trip)
                     documentsSection(trip)
+                    settingsSection
                     routeSection(trip)
                 }
             }
@@ -345,6 +347,17 @@ struct ContentView: View {
         }
     }
 
+    private var settingsSection: some View {
+        Section("settings.title") {
+            Picker("navigator.label", selection: $navigatorChoice) {
+                Text("navigator.ask").tag(NavigatorChoice.ask.rawValue)
+                Text("navigate.apple").tag(NavigatorChoice.apple.rawValue)
+                Text("navigate.google").tag(NavigatorChoice.google.rawValue)
+                Text(verbatim: "Waze").tag(NavigatorChoice.waze.rawValue)
+            }
+        }
+    }
+
     private func routeSection(_ trip: DriverTrip) -> some View {
         Section("route.title") {
             ForEach(trip.points) { point in
@@ -370,9 +383,17 @@ struct ContentView: View {
             }
 
             if !point.completed {
-                if point.navigation != nil {
+                if let destination = point.navigation {
                     Button("navigate") {
-                        navigationPoint = point
+                        let choice = NavigatorChoice(rawValue: navigatorChoice) ?? .ask
+                        if let url = choice.url(
+                            latitude: destination.latitude,
+                            longitude: destination.longitude
+                        ) {
+                            openURL(url)
+                        } else {
+                            navigationPoint = point
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -416,6 +437,18 @@ struct ContentView: View {
                 ) {
                     openURL(url)
                 }
+            }
+        }
+        if let destination = point.navigation {
+            Button {
+                if let url = NavigationLinks.waze(
+                    latitude: destination.latitude,
+                    longitude: destination.longitude
+                ) {
+                    openURL(url)
+                }
+            } label: {
+                Text(verbatim: "Waze")
             }
         }
         Button("cancel", role: .cancel) {}

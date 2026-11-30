@@ -4,7 +4,7 @@
 
 Disposition für eine Frachtflotte: Tour planen, zur Durchführung übergeben, mit dem Fahrer in Verbindung bleiben und den tatsächlichen Ablauf festhalten. Hauptentwicklungssprache ist **Rust**.
 
-**Stabile Version: [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stabile Version: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Bestandteile
 
@@ -38,6 +38,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - Fehlermeldungen in der Oberflächensprache; Positionszeit, Dateigröße und Punktname in Klartext.
 - der Disponent ändert offene Punkte, fügt neue hinzu und trägt Kilometer und Zeit der Tour ein.
 - Straßenlinie für die laufende Tour aus einer GPX-Datei eines anderen Dienstes.
+- die Route der laufenden Tour öffnet sich in Google Maps und GraphHopper.
 
 **Planner**
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.
@@ -53,6 +54,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - Dateien werden in Teilen übertragen und nach einem Abbruch fortgesetzt;
 - Position übertragen; in den Apps auch im Hintergrund, ausdrücklich ein- und ausschaltbar, mit Warteschlange für erneutes Senden;
 - vor dem Erledigt-Markieren wird nachgefragt; die Apps bieten außerdem eine Navigator-Schaltfläche, die Zuordnung einer Datei zu einem Punkt, eine selbstaktualisierende Ansicht, die Speicherung der Strecke ohne Verbindung (bis 500 Positionen) und sichtbare abgelehnte Dateien.
+- die Navigations-App für die Punkte wird vorab in den Einstellungen gewählt.
 
 ## Verbindung und Sicherheit
 
@@ -64,7 +66,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 
 ## Karten und Routen
 
-Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Das Programm berechnet keine Straßenlinie: sie kann aus einer GPX-Datei eines anderen Dienstes übernommen werden; die Tour funktioniert ohne sie. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
+Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Das Programm berechnet keine Straßenlinie: sie kann aus einer GPX-Datei eines anderen Dienstes übernommen werden; die Tour funktioniert ohne sie. Die Dienst-Schaltflächen in Planner und Control übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
 
 ## Sprachen
 

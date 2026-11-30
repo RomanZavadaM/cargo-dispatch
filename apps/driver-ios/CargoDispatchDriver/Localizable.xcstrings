@@ -1306,49 +1306,49 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лінія дороги з’являється, коли диспетчер її порахував."
+            "value": "Лінія дороги є, коли диспетчер додав її до рейсу."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The road line appears once the dispatcher has calculated it."
+            "value": "A road line is shown when the dispatcher has added it to the trip."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Straßenlinie erscheint, sobald der Disponent sie berechnet hat."
+            "value": "Eine Straßenlinie erscheint, wenn der Disponent sie zur Tour hinzugefügt hat."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le tracé routier apparaît une fois calculé par le régulateur."
+            "value": "Un tracé routier apparaît quand le régulateur l’a ajouté au trajet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La línea de carretera aparece cuando el despachador la calcula."
+            "value": "La línea de carretera aparece cuando el despachador la ha añadido al viaje."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "배차 담당자가 계산하면 도로선이 표시됩니다."
+            "value": "배차 담당자가 운행에 도로선을 추가하면 표시됩니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "道路線は配車担当が計算すると表示されます。"
+            "value": "配車担当が運行に道路線を追加すると表示されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调度员计算后显示道路线。"
+            "value": "调度员将道路线添加到行程后才会显示。"
           }
         }
       }
@@ -2077,6 +2077,162 @@
           "stringUnit": {
             "state": "translated",
             "value": "在导航中打开"
+          }
+        }
+      }
+    },
+    "settings.title": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Налаштування"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "navigator.label": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Навігатор"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigator"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigations-App"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application de navigation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navegador"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내비게이션 앱"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ナビアプリ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导航应用"
+          }
+        }
+      }
+    },
+    "navigator.ask": {
+      "localizations": {
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запитувати щоразу"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask every time"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Mal fragen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander à chaque fois"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar cada vez"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매번 묻기"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎回確認する"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次询问"
           }
         }
       }

@@ -4,7 +4,7 @@
 
 Régulation d'une flotte de fret : planifier un trajet, le confier à l'exécution, rester en contact avec le conducteur et consigner ce qui s'est réellement passé. Le langage principal de développement est **Rust**.
 
-**Version stable : [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Version stable : [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Composants
 
@@ -38,6 +38,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - messages d'erreur dans la langue de l'interface ; heure de position, taille de fichier et nom du point en clair.
 - le répartiteur modifie les points ouverts, en ajoute et saisit les kilomètres et le temps du trajet.
 - tracé routier du trajet en cours depuis un fichier GPX d'un autre service.
+- l'itinéraire du trajet en cours s'ouvre dans Google Maps et GraphHopper.
 
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
@@ -53,6 +54,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - les fichiers passent par morceaux et reprennent après une coupure ;
 - partage de la position ; dans les applications aussi en arrière-plan, activé et arrêté explicitement, avec file de renvoi;
 - la validation d'un point demande une confirmation ; les applications offrent aussi un bouton de navigation, le rattachement d'un fichier à un point, un écran qui s'actualise seul, la conservation du parcours sans réseau (jusqu'à 500 positions) et les fichiers refusés visibles.
+- l'application de navigation vers les points se choisit à l'avance dans les réglages.
 
 ## Liaison et sécurité
 
@@ -64,7 +66,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 
 ## Cartes et itinéraires
 
-La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le programme ne calcule pas le tracé routier : il peut être repris d’un fichier GPX exporté par un autre service ; le trajet fonctionne sans lui. Les boutons de services tiers de Planner ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
+La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le programme ne calcule pas le tracé routier : il peut être repris d’un fichier GPX exporté par un autre service ; le trajet fonctionne sans lui. Les boutons de services tiers de Planner et Control ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
 
 ## Langues
 

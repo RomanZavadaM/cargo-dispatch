@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod problems;
+pub use cargo_dispatch_planner_ui_contracts::{MapLinkError, MapService, OpenedRoute};
 pub use problems::{ProblemKind, classify_problem, localize_problem};
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,13 @@ use serde::{Deserialize, Serialize};
 pub struct RegisterTripInput {
     pub folder_path: String,
     pub token: String,
+}
+
+/// Opening the route of a trip in a map service.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OpenTripRouteInput {
+    pub token: String,
+    pub service: MapService,
 }
 
 /// Opening a package saved by Planner; the link is used if the trip is new.

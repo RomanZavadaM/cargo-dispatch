@@ -27,6 +27,25 @@ class DriverParityTest {
     }
 
     @Test
+    fun the_chosen_navigator_comes_first() {
+        assertEquals(
+            listOf(
+                "https://waze.com/ul?ll=49.8420000%2C24.0520000&navigate=yes",
+                NavigationLinks.web(49.842, 24.052),
+            ),
+            NavigationLinks.links(Navigator.WAZE, 49.842, 24.052, "A"),
+        )
+        assertEquals(
+            listOf(NavigationLinks.web(49.842, 24.052)),
+            NavigationLinks.links(Navigator.GOOGLE, 49.842, 24.052, "A"),
+        )
+        assertEquals(
+            NavigationLinks.geo(49.842, 24.052, "A"),
+            NavigationLinks.links(Navigator.of(null), 49.842, 24.052, "A").first(),
+        )
+    }
+
+    @Test
     fun file_sizes_are_readable() {
         assertEquals(FileSize("900", SizeUnit.Bytes), FileSize.of(900, Locale.ROOT))
         assertEquals(FileSize("1.5", SizeUnit.Kilobytes), FileSize.of(1536, Locale.ROOT))
