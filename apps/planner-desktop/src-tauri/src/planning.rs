@@ -15,8 +15,8 @@ use cargo_dispatch_planner_ui_contracts::{
     AppliedPlanView, ApplyPlanInput, FigureDraft, FiguresDraft, INPUT_SCHEMA_VERSION, InputOrder,
     InputPlace, InputVehicle, MapLinkError, MapService, Money, OLDER_INPUT_SCHEMA_VERSION,
     PackageDraft, PlanKind, PlanProposalSetView, PlanProposalView, PlanStopAction, PlanStopView,
-    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput, RouteLine, SkipReason,
-    SkippedOrder, VehicleType, VehicleTypeName, parse_distance_km, parse_drive_minutes,
+    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput, RouteLine,
+    SkipReason, SkippedOrder, VehicleType, VehicleTypeName, parse_distance_km, parse_drive_minutes,
     parse_moment, validate_input,
 };
 

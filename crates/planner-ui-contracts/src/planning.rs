@@ -1,11 +1,11 @@
 //! What the Planner window and its service exchange while planning from orders.
 
+use crate::RouteLine;
 use crate::input::bad_volume;
 use crate::{
     FiguresDraft, InputProblem, InputVehicle, Money, PlannerPackageCargoInput, PlannerRouteView,
     PlanningInput,
 };
-use crate::RouteLine;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

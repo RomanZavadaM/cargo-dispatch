@@ -208,9 +208,9 @@ pub(crate) fn RouteCheckPanel(
     };
     let line_state = move || {
         line.get().map(|loaded| {
-            let current = route.get().is_some_and(|route| {
-                loaded.is_current(&route.working_route_id, route.revision)
-            });
+            let current = route
+                .get()
+                .is_some_and(|route| loaded.is_current(&route.working_route_id, route.revision));
             let km = f64::from(loaded.distance_m) / 1000.0;
             view! {
                 {if current {

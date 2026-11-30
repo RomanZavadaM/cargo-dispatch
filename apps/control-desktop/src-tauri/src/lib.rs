@@ -2,6 +2,7 @@
 
 mod restore;
 
+use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
 use cargo_dispatch_contracts::{
     TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoutePoint,
 };
@@ -16,7 +17,6 @@ use cargo_dispatch_control_ui_contracts::{
     SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
     UpdateSessionMetadataInput,
 };
-use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
     OperatorPoint, local_lan_addresses,

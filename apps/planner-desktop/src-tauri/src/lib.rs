@@ -404,9 +404,7 @@ impl PlannerDesktopService {
             planning_basis: Some(planning_basis),
             route_geometry: None,
         };
-        if let Some(line) =
-            self.current_line(&hex_id(working_route_id.as_bytes()), revision)?
-        {
+        if let Some(line) = self.current_line(&hex_id(working_route_id.as_bytes()), revision)? {
             draft = draft
                 .with_route_geometry(line)
                 .map_err(|error| format!("Could not attach route geometry: {error:?}"))?;
