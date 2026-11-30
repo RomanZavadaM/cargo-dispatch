@@ -382,6 +382,11 @@ try {
     "the GraphHopper address lists the vehicle and four points for a truck");
 
   const kilometres = 'ui.field(ui.checkPart(), "Кілометри (вручну)")';
+  await click('ui.button(ui.checkPart(), "Завантажити маршрут із файла (GPX)")');
+  await waitFor("the line from the file", 'ui.checkPart().textContent.includes("Лінію з файла додано")');
+  await idle();
+  await expect(`${kilometres}.value === "71.5" && document.querySelector(".map-route polyline") !== null`,
+    "the file gives the kilometres and the line on the map");
   const driveTime = 'ui.field(ui.checkPart(), "Час у дорозі, год:хв")';
   await type(driveTime, "9:75");
   await expect('ui.checkPart().textContent.includes("Вкажіть час як год:хв")', "a wrong time is pointed out");
@@ -426,7 +431,8 @@ try {
   console.log("PASS the trip package for Control is exported");
   await expect(`(() => {
     const shown = document.querySelector(".package-result").textContent;
-    return shown.includes("640.5 km (вручну)") && shown.includes("Час у дорозі в пакеті: 9:15");
+    return shown.includes("640.5 km (вручну)") && shown.includes("Час у дорозі в пакеті: 9:15")
+      && shown.includes("Лінія дороги з файла ввійшла в пакет");
   })()`, "the package result names the typed distance and time");
 
   const gone = await evaluate('ui.rows()[0].querySelectorAll("select")[0].value');

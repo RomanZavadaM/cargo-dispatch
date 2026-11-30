@@ -62,7 +62,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 
 ## Karten und Routen
 
-Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Die Straßenlinie zeichnet das Programm nicht selbst; die Tour funktioniert ohne sie. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
+Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Das Programm berechnet keine Straßenlinie: sie kann aus einer GPX-Datei eines anderen Dienstes übernommen werden; die Tour funktioniert ohne sie. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
 
 ## Sprachen
 

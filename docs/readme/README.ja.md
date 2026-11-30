@@ -62,7 +62,7 @@
 
 ## 地図と経路
 
-Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。プログラム自体は道路線を描きません。道路線がなくても運行は動作します。Planner の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
+Control、Planner、ブラウザー、Android の地図は [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）、iPhone・iPad では Apple MapKit です。地図の提供者には端末の IP アドレスと表示範囲が分かります。プログラム自体は道路線を計算しません。他のサービスが出力した GPX ファイルから取り込めます。道路線がなくても運行は動作します。Planner の外部サービスのボタンは、押したときだけ経路の座標を送ります。Google マップの短縮リンクは地点を知るために Google で開きます。
 
 ## 言語
 

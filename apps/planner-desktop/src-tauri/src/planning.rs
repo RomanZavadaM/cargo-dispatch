@@ -1,7 +1,11 @@
 //! Orders from the input file, route variants and the chosen route.
 
 use super::*;
-use cargo_dispatch_contracts::{PlannedDistance, PlannedDistanceSource, PlannedRouteEstimate};
+use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
+use cargo_dispatch_contracts::{
+    PlannedDistance, PlannedDistanceSource, PlannedRouteEstimate, TripRoadGeometry,
+    TripRoadGeometryPoint, TripRoutingIdentity,
+};
 use cargo_dispatch_planner::AvailableCapacity;
 use cargo_dispatch_planner::proposals::{
     MAX_ORDERS, ProposalError, ProposalKind, ProposalOrder, ProposalSettings, StopAction,
@@ -11,7 +15,7 @@ use cargo_dispatch_planner_ui_contracts::{
     AppliedPlanView, ApplyPlanInput, FigureDraft, FiguresDraft, INPUT_SCHEMA_VERSION, InputOrder,
     InputPlace, InputVehicle, MapLinkError, MapService, Money, OLDER_INPUT_SCHEMA_VERSION,
     PackageDraft, PlanKind, PlanProposalSetView, PlanProposalView, PlanStopAction, PlanStopView,
-    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput, SkipReason,
+    PlannerPackageCargoInput, PlanningInput, PlanningStateView, ProposeInput, RouteLine, SkipReason,
     SkippedOrder, VehicleType, VehicleTypeName, parse_distance_km, parse_drive_minutes,
     parse_moment, validate_input,
 };
@@ -27,6 +31,8 @@ pub(crate) struct StoredPlanning {
     cargos: Vec<PlannerPackageCargoInput>,
     #[serde(default)]
     package: Option<PackageDraft>,
+    #[serde(default)]
+    line: Option<RouteLine>,
     /// The one used last comes first.
     #[serde(default)]
     vehicle_types: Vec<VehicleType>,
@@ -245,6 +251,7 @@ impl PlannerDesktopService {
             input: stored.input,
             cargos: stored.cargos,
             package: stored.package,
+            line: stored.line,
             vehicle_types: stored.vehicle_types,
         })
     }
@@ -293,6 +300,72 @@ impl PlannerDesktopService {
     }
 
     /// Keeps the trip package section as typed; nothing in it is checked here.
+    /// Takes the road line of a GPX file for the route as it is now.
+    pub(crate) fn load_line(&self, path: &Path) -> Result<PlanningStateView, String> {
+        let route = self.status()?;
+        if route.points.len() < 2 {
+            return Err("A route file needs a route with two points".to_owned());
+        }
+        let size = fs::metadata(path)
+            .map_err(|error| format!("Could not read route file: {error}"))?
+            .len();
+        if size > GPX_FILE_LIMIT as u64 {
+            return Err("Could not read route file: the file is larger than 16 MB".to_owned());
+        }
+        let text = fs::read_to_string(path)
+            .map_err(|error| format!("Could not read route file: {error}"))?;
+        let read =
+            read_gpx(&text).map_err(|error| format!("Could not read route file: {error}"))?;
+        let line = RouteLine {
+            route_id: route.working_route_id,
+            revision: route.revision,
+            version: read.geometry.routing.engine_version,
+            creator: read.geometry.routing.map_dataset_id,
+            distance_m: read.distance_m,
+            points: read
+                .geometry
+                .points
+                .iter()
+                .map(|point| (point.latitude_e7, point.longitude_e7))
+                .collect(),
+        };
+        self.change_planning(|stored| stored.line = Some(line))?;
+        self.planning_view()
+    }
+
+    pub(crate) fn remove_line(&self) -> Result<PlanningStateView, String> {
+        self.change_planning(|stored| stored.line = None)?;
+        self.planning_view()
+    }
+
+    /// The loaded line, if it belongs to this order of the route.
+    pub(crate) fn current_line(
+        &self,
+        route_id: &str,
+        revision: u64,
+    ) -> Result<Option<TripRoadGeometry>, String> {
+        Ok(self
+            .stored_planning()?
+            .line
+            .filter(|line| line.is_current(route_id, revision))
+            .map(|line| TripRoadGeometry {
+                routing: TripRoutingIdentity {
+                    engine: "gpx".to_owned(),
+                    engine_version: line.version,
+                    map_dataset_id: line.creator,
+                    profile_fingerprint: "imported".to_owned(),
+                },
+                points: line
+                    .points
+                    .iter()
+                    .map(|&(latitude_e7, longitude_e7)| TripRoadGeometryPoint {
+                        latitude_e7,
+                        longitude_e7,
+                    })
+                    .collect(),
+            }))
+    }
+
     pub(crate) fn remember_package(&self, package: PackageDraft) -> Result<(), String> {
         self.change_planning(|stored| stored.package = Some(package))
     }
@@ -640,6 +713,36 @@ pub(crate) async fn planner_planning_save(
     }
 }
 
+/// Asks for a GPX file; `None` when the operator closes the dialog.
+#[tauri::command]
+pub(crate) async fn planner_open_line(
+    app: AppHandle,
+    state: State<'_, PlannerDesktopService>,
+) -> Result<Option<PlanningStateView>, String> {
+    let picked = tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("GPX", &["gpx"])
+            .blocking_pick_file()
+            .map(|value| {
+                value
+                    .into_path()
+                    .map_err(|error| format!("Could not read route file: {error}"))
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|error| format!("Could not read route file: {error}"))??;
+    picked.map(|path| state.load_line(&path)).transpose()
+}
+
+#[tauri::command]
+pub(crate) fn planner_remove_line(
+    state: State<'_, PlannerDesktopService>,
+) -> Result<PlanningStateView, String> {
+    state.remove_line()
+}
+
 #[tauri::command]
 pub(crate) fn planner_vehicle_type_save(
     input: VehicleType,
@@ -887,6 +990,85 @@ mod tests {
 
         let second = PlannerDesktopService::open(journal).expect("reopen");
         assert_eq!(second.planning_view().expect("view").package, Some(draft));
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_route_file_gives_the_line_until_the_route_changes() {
+        let folder = std::env::temp_dir().join(format!(
+            "cargo-planner-line-{}",
+            unix_time_ms().expect("clock")
+        ));
+        fs::create_dir_all(&folder).expect("folder");
+        let journal = folder.join(PLANNER_JOURNAL_FILE);
+        let file = folder.join("route.gpx");
+        // Invented coordinates.
+        fs::write(
+            &file,
+            r#"<gpx version="1.1" creator="synthetic"><trk><trkseg>
+            <trkpt lat="50.0" lon="30.0"/><trkpt lat="50.0" lon="30.1"/>
+            </trkseg></trk></gpx>"#,
+        )
+        .expect("route file");
+        let first = PlannerDesktopService::open(journal.clone()).expect("open");
+        assert!(first.load_line(&file).is_err(), "no route yet");
+        for longitude in [30.0, 30.1] {
+            first
+                .add_point(PlannerPointInput {
+                    title: "Point".to_owned(),
+                    latitude: 50.0,
+                    longitude,
+                })
+                .expect("point");
+        }
+        let view = first.load_line(&file).expect("line");
+        let line = view.line.expect("kept");
+        let route = first.status().expect("route");
+        assert!(line.is_current(&route.working_route_id, route.revision));
+
+        let package = folder.join("trip.zip");
+        let result = first
+            .export_trip_package(PlannerPackageExportInput {
+                path: package.to_string_lossy().into_owned(),
+                vehicle_type: "synthetic".to_owned(),
+                cargos: vec![PlannerPackageCargoInput {
+                    row_id: 1,
+                    title: "Synthetic cargo".to_owned(),
+                    weight_kg: None,
+                    pallets: None,
+                    pickup_point_id: None,
+                    unload_point_id: None,
+                }],
+                figures: FiguresDraft::default(),
+            })
+            .expect("export");
+        assert!(result.line_included);
+        let trip = cargo_dispatch_trip_files::TripFolder::import(&folder.join("trip"), &package)
+            .expect("import");
+        assert_eq!(
+            trip.state().route_geometry.expect("line").points.len(),
+            line.points.len()
+        );
+        drop(first);
+
+        let second = PlannerDesktopService::open(journal).expect("reopen");
+        assert_eq!(second.planning_view().expect("view").line, Some(line));
+        second
+            .add_point(PlannerPointInput {
+                title: "Third".to_owned(),
+                latitude: 50.0,
+                longitude: 30.2,
+            })
+            .expect("third point");
+        let route = second.status().expect("route");
+        assert!(
+            second
+                .current_line(&route.working_route_id, route.revision)
+                .expect("read")
+                .is_none(),
+            "a changed route has no line"
+        );
+        assert!(second.remove_line().expect("removed").line.is_none());
         let _ = fs::remove_dir_all(folder);
     }
 

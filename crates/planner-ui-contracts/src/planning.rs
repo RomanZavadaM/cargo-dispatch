@@ -5,6 +5,7 @@ use crate::{
     FiguresDraft, InputProblem, InputVehicle, Money, PlannerPackageCargoInput, PlannerRouteView,
     PlanningInput,
 };
+use crate::RouteLine;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -15,6 +16,8 @@ pub struct PlanningStateView {
     pub cargos: Vec<PlannerPackageCargoInput>,
     /// The trip package section as the operator left it; wins over `cargos`.
     pub package: Option<PackageDraft>,
+    /// The road line loaded from a file.
+    pub line: Option<RouteLine>,
     /// Saved vehicle types, the one used last comes first.
     pub vehicle_types: Vec<VehicleType>,
 }

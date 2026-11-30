@@ -12,7 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use cargo_dispatch_contracts::{
-    TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoutePoint,
+    TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoadGeometry, TripRoutePoint,
 };
 use cargo_dispatch_domain::{DocumentId, PointId};
 use cargo_dispatch_trip_files::{
@@ -1473,6 +1473,35 @@ impl ControlBrowserState {
         Ok(snapshot(&trip))
     }
 
+    /// Puts a loaded road line on the route as it is now and takes the
+    /// kilometres from it. A driving time typed for the same route stays.
+    pub fn set_session_route_line(
+        &self,
+        token: &str,
+        geometry: &TripRoadGeometry,
+        distance_m: u32,
+    ) -> io::Result<DriverTripSnapshot> {
+        let trip = self.shared_trip(token)?;
+        let mut trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        let shown = trip.state();
+        trip.set_route_geometry(&shown, geometry)?;
+        let drive_minutes = trip
+            .dispatch_figures()
+            .filter(|figures| figures.route_revision == shown.local_route_revision)
+            .and_then(|figures| figures.drive_minutes);
+        trip.set_dispatch_figures(
+            shown.current_version.get(),
+            Some(DispatchFigures {
+                distance_m: Some(distance_m),
+                drive_minutes,
+                route_revision: shown.local_route_revision,
+            }),
+        )?;
+        Ok(snapshot(&trip))
+    }
+
     /// Changes an open point or appends a new one. `navigation: None` leaves the
     /// coordinates of an existing point as they are.
     pub fn save_session_point(
@@ -2617,6 +2646,32 @@ mod tests {
         for found in local_lan_addresses() {
             assert!(is_private_lan_ip(IpAddr::V4(found)));
         }
+    }
+
+    #[test]
+    fn a_loaded_line_reaches_the_driver_until_the_route_changes() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (_trip, route, folder) = create_trip(tmp.path(), "line-trip", 110, 120)?;
+        let state = ControlBrowserState::new();
+        let token = "line-trip-token-0001";
+        state.register_trip(token, folder).expect("registered");
+        // Invented coordinates.
+        let read = cargo_dispatch_contracts::gpx::read_gpx(
+            r#"<gpx><trk><trkseg><trkpt lat="50.0" lon="30.0"/>
+            <trkpt lat="50.0" lon="30.1"/></trkseg></trk></gpx>"#,
+        )
+        .expect("line");
+
+        let shown = state.set_session_route_line(token, &read.geometry, read.distance_m)?;
+        assert_eq!(shown.road_geometry.expect("line").points.len(), 2);
+        let figures = state.session_dispatch_figures(token)?.expect("figures");
+        assert_eq!(figures.distance_m, Some(read.distance_m));
+        assert_eq!(figures.drive_minutes, None);
+
+        let order = [route[1].point_id, route[0].point_id, route[2].point_id];
+        let changed = state.reorder_session_route(token, 0, &order)?;
+        assert!(changed.road_geometry.is_none());
+        Ok(())
     }
 
     #[test]

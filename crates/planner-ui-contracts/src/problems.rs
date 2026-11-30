@@ -22,10 +22,12 @@ pub enum ProblemKind {
     Figures,
     Place,
     PlaceNetwork,
+    RouteFile,
 }
 
 /// Fragments of service messages. The first match wins.
 const FRAGMENTS: &[(&str, ProblemKind)] = &[
+    ("route file", ProblemKind::RouteFile),
     ("input file", ProblemKind::InputFile),
     ("Input file", ProblemKind::InputFile),
     ("planning input", ProblemKind::Storage),
@@ -93,6 +95,15 @@ pub fn classify_problem(message: &str) -> Option<ProblemKind> {
 /// Texts in the order of `OTHER_LOCALES`.
 fn texts(kind: ProblemKind) -> [&'static str; 7] {
     match kind {
+        ProblemKind::RouteFile => [
+            "Не вдалося взяти маршрут із файла. Потрібен файл GPX із лінією маршруту й маршрут із двома точками.",
+            "Die Route konnte nicht aus der Datei übernommen werden. Nötig sind eine GPX-Datei mit Routenlinie und eine Route mit zwei Punkten.",
+            "Impossible de reprendre l’itinéraire du fichier. Il faut un fichier GPX avec un tracé et un itinéraire de deux points.",
+            "No se pudo tomar la ruta del archivo. Se necesita un GPX con la línea de la ruta y una ruta con dos puntos.",
+            "파일에서 경로를 가져오지 못했습니다. 경로선이 있는 GPX 파일과 지점 두 곳이 있는 경로가 필요합니다.",
+            "ファイルから経路を取り込めませんでした。経路線のある GPX ファイルと、2地点以上の経路が必要です。",
+            "无法从文件读取路线。需要包含路线线条的 GPX 文件，且路线至少有两个地点。",
+        ],
         ProblemKind::PointInput => [
             "Перевірте назву та координати точки.",
             "Prüfen Sie Name und Koordinaten des Punkts.",

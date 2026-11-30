@@ -62,7 +62,7 @@
 
 ## 지도와 경로
 
-Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 프로그램은 도로선을 직접 그리지 않으며, 도로선 없이도 운행은 작동합니다. Planner의 외부 서비스 버튼은 누를 때에만 경로 좌표를 보냅니다. Google 지도 짧은 링크는 지점을 알기 위해 Google에서 엽니다.
+Control, Planner, 브라우저, Android의 지도는 [OpenStreetMap](https://www.openstreetmap.org/copyright)(© OpenStreetMap contributors)이며, iPhone·iPad에서는 Apple MapKit입니다. 지도 제공자는 기기의 IP 주소와 표시 영역을 볼 수 있습니다. 프로그램은 도로선을 직접 계산하지 않으며, 다른 서비스가 내보낸 GPX 파일에서 가져올 수 있습니다. 도로선 없이도 운행은 작동합니다. Planner의 외부 서비스 버튼은 누를 때에만 경로 좌표를 보냅니다. Google 지도 짧은 링크는 지점을 알기 위해 Google에서 엽니다.
 
 ## 언어
 

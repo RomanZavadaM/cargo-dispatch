@@ -13,7 +13,7 @@ use crate::paste::paste_field;
 use crate::route_check::{RouteCheckPanel, package_figures};
 use cargo_dispatch_planner_ui_contracts::{
     FiguresDraft, PlannerPackageCargoInput, PlannerPackageExportInput, PlannerPackageExportResult,
-    PlannerPointInput, PlannerRouteView, PointActionInput, ReorderPointsInput, VehicleType,
+    PlannerPointInput, PlannerRouteView, RouteLine, PointActionInput, ReorderPointsInput, VehicleType,
     localize_problem,
 };
 use leptos::{prelude::*, task::spawn_local};
@@ -49,8 +49,10 @@ let plannerMapState = {
   dragCenterX: 0,
   dragCenterY: 0,
   points: [],
+  line: [],
   routeId: null,
-  pointSetKey: ""
+  pointSetKey: "",
+  lineKey: ""
 };
 
 function clampPlannerLat(latitude) {
@@ -158,6 +160,25 @@ function plannerMapRender() {
     }
   }
 
+  if (plannerMapState.line.length > 1) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "map-route");
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("preserveAspectRatio", "none");
+    const drawn = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    drawn.setAttribute(
+      "points",
+      plannerMapState.line
+        .map(point => {
+          const shown = plannerProject(point.latitude, point.longitude, zoom);
+          return (shown.x - left) + "," + (shown.y - top);
+        })
+        .join(" ")
+    );
+    svg.append(drawn);
+    overlayLayer.append(svg);
+  }
+
   for (const point of plannerMapState.points) {
     const shown = plannerProject(point.latitude, point.longitude, zoom);
     const marker = document.createElement("div");
@@ -173,7 +194,7 @@ function plannerMapRender() {
 function plannerMapFit() {
   const host = plannerMapHost();
   const points = plannerMapState.points;
-  const fitPoints = points;
+  const fitPoints = [...points, ...plannerMapState.line];
   if (!host || fitPoints.length === 0) {
     plannerMapState.zoom = 6;
     plannerMapState.centerLat = 49.0;
@@ -214,17 +235,21 @@ function plannerMapFit() {
   plannerMapRender();
 }
 
-export function cargoPlannerMapRender(routeId, pointsJson) {
+export function cargoPlannerMapRender(routeId, pointsJson, lineJson) {
   const points = JSON.parse(pointsJson);
   const pointSetKey = points.map(point => point.point_id).sort().join("|");
   const shouldFit =
     !plannerMapState.initialized ||
     plannerMapState.routeId !== routeId ||
-    plannerMapState.pointSetKey !== pointSetKey;
+    plannerMapState.pointSetKey !== pointSetKey ||
+    plannerMapState.lineKey !== lineJson;
 
   plannerMapState.routeId = routeId;
   plannerMapState.pointSetKey = pointSetKey;
   plannerMapState.points = points;
+  plannerMapState.lineKey = lineJson;
+  plannerMapState.line = JSON.parse(lineJson)
+    .map(point => ({ latitude: point[0], longitude: point[1] }));
 
   if (!plannerMapHost()) {
     window.setTimeout(() => {
@@ -255,7 +280,7 @@ extern "C" {
     #[wasm_bindgen(js_name = cargoPlannerSetLocale)]
     fn cargo_planner_set_locale(locale: &str);
     #[wasm_bindgen(js_name = cargoPlannerMapRender)]
-    fn cargo_planner_map_render(route_id: &str, points_json: &str);
+    fn cargo_planner_map_render(route_id: &str, points_json: &str, line_json: &str);
     #[wasm_bindgen(js_name = cargoPlannerMapZoom)]
     fn cargo_planner_map_zoom(delta: i32);
     #[wasm_bindgen(js_name = cargoPlannerMapFit)]
@@ -399,6 +424,13 @@ fn PlannerApp() -> impl IntoView {
     let export_cargos = RwSignal::new(vec![CargoDraft::new(1)]);
     let next_cargo_row = RwSignal::new(2_u64);
     let export_result = RwSignal::new(None::<PlannerPackageExportResult>);
+    let line = RwSignal::new(None::<RouteLine>);
+
+    // A result shown for the previous line would mislead.
+    Effect::new(move |_| {
+        line.track();
+        export_result.set(None);
+    });
 
     Effect::new(move |_| {
         spawn_local(async move {
@@ -440,7 +472,19 @@ fn PlannerApp() -> impl IntoView {
         if let Some(current) = route.get()
             && let Ok(points_json) = serde_json::to_string(&current.points)
         {
-            cargo_planner_map_render(&current.working_route_id, &points_json);
+            let drawn: Vec<(f64, f64)> = line
+                .get()
+                .filter(|line| line.is_current(&current.working_route_id, current.revision))
+                .map(|line| {
+                    line.points
+                        .iter()
+                        .map(|&(lat, lon)| (f64::from(lat) / 1e7, f64::from(lon) / 1e7))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Ok(line_json) = serde_json::to_string(&drawn) {
+                cargo_planner_map_render(&current.working_route_id, &points_json, &line_json);
+            }
         }
     });
 
@@ -784,6 +828,7 @@ fn PlannerApp() -> impl IntoView {
                 error=error
                 route=route
                 figures=figures
+                line=line
             />
 
             <section>

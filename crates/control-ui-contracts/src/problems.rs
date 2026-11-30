@@ -27,10 +27,13 @@ pub enum ProblemKind {
     PlanChanged,
     PointCompleted,
     LocalRouteEdits,
+    RouteFile,
 }
 
 /// Fragments of service messages. The first match wins.
 const FRAGMENTS: &[(&str, ProblemKind)] = &[
+    ("файл маршруту", ProblemKind::RouteFile),
+    ("не зберіг лінію дороги", ProblemKind::TripData),
     ("запам'ятати рейси", ProblemKind::TripData),
     ("вже змінено в Control", ProblemKind::LocalRouteEdits),
     ("версія пакета", ProblemKind::PackageVersion),
@@ -218,6 +221,16 @@ fn texts(kind: ProblemKind) -> [&'static str; 8] {
             "Gateway에 연결할 수 없습니다. 주소와 비밀키를 확인하세요.",
             "Gateway に接続できません。アドレスとシークレットを確認してください。",
             "无法连接 Gateway，请检查地址和密钥。",
+        ],
+        ProblemKind::RouteFile => [
+            "Не вдалося взяти маршрут із файла. Потрібен файл GPX із лінією маршруту.",
+            "The route could not be taken from the file. A GPX file with a route line is needed.",
+            "Die Route konnte nicht aus der Datei übernommen werden. Nötig ist eine GPX-Datei mit Routenlinie.",
+            "Impossible de reprendre l’itinéraire du fichier. Il faut un fichier GPX avec un tracé.",
+            "No se pudo tomar la ruta del archivo. Se necesita un GPX con la línea de la ruta.",
+            "파일에서 경로를 가져오지 못했습니다. 경로선이 있는 GPX 파일이 필요합니다.",
+            "ファイルから経路を取り込めませんでした。経路線のある GPX ファイルが必要です。",
+            "无法从文件读取路线。需要包含路线线条的 GPX 文件。",
         ],
         ProblemKind::Files => [
             "Не вдалося прочитати, передати або зберегти файл.",

@@ -106,6 +106,27 @@ pub struct FiguresDraft {
     pub drive_time: FigureDraft,
 }
 
+/// The road line the operator loaded from a file, for the route as it was then.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RouteLine {
+    pub route_id: String,
+    pub revision: u64,
+    pub version: String,
+    pub creator: String,
+    /// Measured along the file.
+    pub distance_m: u32,
+    /// Latitude and longitude in 1e-7 degrees.
+    pub points: Vec<(i32, i32)>,
+}
+
+impl RouteLine {
+    /// Whether the route has not changed since the file was loaded.
+    #[must_use]
+    pub fn is_current(&self, route_id: &str, revision: u64) -> bool {
+        self.route_id == route_id && self.revision == revision
+    }
+}
+
 /// A positive number of kilometres; a comma or a point separates the fraction.
 #[must_use]
 pub fn parse_distance_km(text: &str) -> Option<f64> {

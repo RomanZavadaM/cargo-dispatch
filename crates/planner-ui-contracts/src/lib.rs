@@ -7,7 +7,7 @@ mod planning;
 mod problems;
 pub use external::{
     FigureDraft, FiguresDraft, GOOGLE_POINT_LIMIT, MapLinkError, MapService, OpenRouteInput,
-    OpenedRoute, parse_distance_km, parse_drive_minutes,
+    OpenedRoute, RouteLine, parse_distance_km, parse_drive_minutes,
 };
 pub use input::{
     INPUT_SCHEMA, INPUT_SCHEMA_VERSION, InputCargo, InputOrder, InputPlace, InputProblem,
@@ -80,6 +80,8 @@ pub struct PlannerPackageExportInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlannerPackageExportResult {
+    /// The road line from a file went into the package.
+    pub line_included: bool,
     pub path: String,
     pub trip_id: String,
     pub trip_version: u64,

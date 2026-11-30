@@ -394,7 +394,7 @@ impl PlannerDesktopService {
         let header = TripPackageHeader::new(trip_id, trip_version, base_version)
             .map_err(|error| format!("Could not create package header: {error:?}"))?;
         let created_at_unix_ms = unix_time_ms()?;
-        let draft = PlannerTripExportDraft {
+        let mut draft = PlannerTripExportDraft {
             header,
             working_route_id,
             working_route_revision: revision,
@@ -404,6 +404,13 @@ impl PlannerDesktopService {
             planning_basis: Some(planning_basis),
             route_geometry: None,
         };
+        if let Some(line) =
+            self.current_line(&hex_id(working_route_id.as_bytes()), revision)?
+        {
+            draft = draft
+                .with_route_geometry(line)
+                .map_err(|error| format!("Could not attach route geometry: {error:?}"))?;
+        }
 
         write_trip_package(&path, &draft, &route)
             .map_err(|error| format!("Could not export trip package: {error}"))?;
@@ -448,6 +455,7 @@ impl PlannerDesktopService {
         let distance = estimate.and_then(|estimate| estimate.distance);
 
         Ok(PlannerPackageExportResult {
+            line_included: draft.route_geometry.is_some(),
             path: path.to_string_lossy().into_owned(),
             trip_id: hex_id(trip_id.as_bytes()),
             trip_version: trip_version.get(),
@@ -899,6 +907,8 @@ pub fn run() {
             planning::planner_planning_update,
             planning::planner_planning_open,
             planning::planner_planning_save,
+            planning::planner_open_line,
+            planning::planner_remove_line,
             planning::planner_planning_propose,
             planning::planner_planning_apply,
             planning::planner_vehicle_type_save,

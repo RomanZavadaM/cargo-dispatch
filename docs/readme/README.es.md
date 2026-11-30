@@ -62,7 +62,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 
 ## Mapas y rutas
 
-El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. El programa no dibuja por sí mismo la línea de carretera; el viaje funciona sin ella. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
+El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. El programa no calcula la línea de carretera: se puede tomar de un archivo GPX exportado por otro servicio; el viaje funciona sin ella. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
 
 ## Idiomas
 

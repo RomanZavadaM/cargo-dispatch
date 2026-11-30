@@ -5,7 +5,8 @@ use crate::invoke;
 use crate::orders_i18n::{K, text};
 use cargo_dispatch_planner_ui_contracts::{
     FigureDraft, FiguresDraft, MapService, OpenRouteInput, OpenedRoute, PlannerPackageExportResult,
-    PlannerRouteView, localize_problem, parse_distance_km, parse_drive_minutes,
+    PlannerRouteView, PlanningStateView, RouteLine, localize_problem, parse_distance_km,
+    parse_drive_minutes,
 };
 use leptos::{prelude::*, task::spawn_local};
 
@@ -114,6 +115,9 @@ pub(crate) fn package_figures(
         }
         None => say(K::SentNoTime).to_owned(),
     });
+    if result.line_included {
+        lines.push(say(K::LineSent).to_owned());
+    }
     if result.typed_left_out {
         lines.push(say(K::SentLeftOut).to_owned());
     }
@@ -127,6 +131,7 @@ pub(crate) fn RouteCheckPanel(
     error: RwSignal<bool>,
     route: RwSignal<Option<PlannerRouteView>>,
     figures: RwSignal<FiguresDraft>,
+    line: RwSignal<Option<RouteLine>>,
 ) -> impl IntoView {
     let say = move |key: K| move || text(locale.get(), key);
     let address = RwSignal::new(String::new());
@@ -156,6 +161,73 @@ pub(crate) fn RouteCheckPanel(
                 }
             }
         });
+    };
+    let report = move |problem: String| {
+        message.set(localize_problem(locale.get_untracked().code(), &problem));
+        error.set(true);
+    };
+    // The line loaded before the last exit comes back.
+    spawn_local(async move {
+        let args = serde_json::json!({});
+        match invoke::<PlanningStateView, _>("planner_planning_status", &args).await {
+            Ok(view) => line.set(view.line),
+            Err(problem) => report(problem),
+        }
+    });
+    let load_line = move |_| {
+        spawn_local(async move {
+            let args = serde_json::json!({});
+            match invoke::<Option<PlanningStateView>, _>("planner_open_line", &args).await {
+                Ok(Some(view)) => {
+                    // The file knows the distance, so it is not typed by hand.
+                    if let Some(loaded) = &view.line {
+                        let current = route.get_untracked();
+                        let km = f64::from(loaded.distance_m) / 1000.0;
+                        figures.update(|all| {
+                            all.distance_km.value = format!("{km:.1}");
+                            stamp(&mut all.distance_km, current.as_ref());
+                        });
+                    }
+                    line.set(view.line);
+                    message.set(String::new());
+                    error.set(false);
+                }
+                Ok(None) => {}
+                Err(problem) => report(problem),
+            }
+        });
+    };
+    let remove_line = move |_| {
+        spawn_local(async move {
+            let args = serde_json::json!({});
+            match invoke::<PlanningStateView, _>("planner_remove_line", &args).await {
+                Ok(view) => line.set(view.line),
+                Err(problem) => report(problem),
+            }
+        });
+    };
+    let line_state = move || {
+        line.get().map(|loaded| {
+            let current = route.get().is_some_and(|route| {
+                loaded.is_current(&route.working_route_id, route.revision)
+            });
+            let km = f64::from(loaded.distance_m) / 1000.0;
+            view! {
+                {if current {
+                    view! {
+                        <p class="note">
+                            {move || format!("{}: {km:.1} km", text(locale.get(), K::LineLoaded))}
+                        </p>
+                    }
+                        .into_any()
+                } else {
+                    view! { <p class="error">{say(K::LineOutdated)}</p> }.into_any()
+                }}
+                <div class="actions">
+                    <button type="button" on:click=remove_line>{say(K::RemoveLine)}</button>
+                </div>
+            }
+        })
     };
     let outdated = move || {
         let Some(current) = route.get() else {
@@ -196,6 +268,10 @@ pub(crate) fn RouteCheckPanel(
                         </div>
                     })
             }}
+            <div class="actions">
+                <button type="button" on:click=load_line>{say(K::LoadLine)}</button>
+            </div>
+            {line_state}
             <div class="form-grid">
                 {figure_field(DISTANCE, locale, route, figures)}
                 {figure_field(DRIVE_TIME, locale, route, figures)}
