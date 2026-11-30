@@ -468,21 +468,6 @@ impl PlannerDesktopService {
     }
 }
 
-fn warning_code(warning: GeoWarning) -> String {
-    match warning {
-        GeoWarning::MissingVehicleDimension(VehicleDimension::Height) => "missing_height_m",
-        GeoWarning::MissingVehicleDimension(VehicleDimension::Width) => "missing_width_m",
-        GeoWarning::MissingVehicleDimension(VehicleDimension::Length) => "missing_length_m",
-        GeoWarning::MissingVehicleDimension(VehicleDimension::GrossWeight) => {
-            "missing_gross_weight_t"
-        }
-        GeoWarning::MissingVehicleDimension(VehicleDimension::AxleLoad) => "missing_axle_load_t",
-        GeoWarning::MissingVehicleDimension(VehicleDimension::AxleCount) => "missing_axle_count",
-        GeoWarning::ApproximateEstimate => "approximate_estimate",
-    }
-    .to_owned()
-}
-
 fn recover_journal(path: &Path) -> Result<PlannerState, String> {
     if !path
         .try_exists()
