@@ -1742,6 +1742,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_trip_made_in_control_opens_in_a_map_service_and_takes_a_route_file()
+    -> std::io::Result<()> {
+        use cargo_dispatch_control_ui_contracts::{CreateManualTripPointInput, MapService};
+
+        let tmp = tempfile::tempdir()?;
+        let folder = tmp.path().join("manual-line-trip");
+        let service = DesktopControlService::default();
+        let token = "manual-line-token-0001";
+        // Invented places and line.
+        let point = |id: &str, longitude: f64| CreateManualTripPointInput {
+            point_id: id.repeat(16),
+            title: "Synthetic".to_owned(),
+            latitude: 50.0,
+            longitude,
+            address: None,
+        };
+        service
+            .create_manual_trip(CreateManualTripInput {
+                folder_path: folder.to_string_lossy().into_owned(),
+                token: token.to_owned(),
+                trip_id: "61".repeat(16),
+                display_name: None,
+                points: vec![point("62", 30.0), point("63", 30.1)],
+            })
+            .await
+            .expect("manual trip created");
+
+        let link = service
+            .route_link(token, MapService::GraphHopper)
+            .expect("address");
+        assert_eq!(link.matches("point=").count(), 2);
+
+        let file = tmp.path().join("route.gpx");
+        std::fs::write(
+            &file,
+            r#"<gpx version="1.1" creator="synthetic"><trk><trkseg>
+            <trkpt lat="50.0" lon="30.0"/><trkpt lat="50.05" lon="30.05"/>
+            <trkpt lat="50.0" lon="30.1"/></trkseg></trk></gpx>"#,
+        )?;
+        let shown = service.load_route_line(token, &file).expect("line");
+        assert_eq!(shown.road_geometry.expect("road line").points.len(), 3);
+        let figures = shown.dispatch_figures.expect("kilometres from the file");
+        assert!(figures.distance_m.is_some_and(|meters| meters > 7_000));
+        assert_eq!(figures.drive_minutes, None);
+
+        std::fs::write(&file, "not a route")?;
+        assert!(
+            service
+                .load_route_line(token, &file)
+                .expect_err("refused")
+                .starts_with("Не вдалося прочитати файл маршруту")
+        );
+
+        drop(service);
+        let recovered = TripFolder::open_detected(&folder)?;
+        assert_eq!(
+            recovered.state().route_geometry.expect("kept").points.len(),
+            3
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn desktop_service_creates_and_registers_manual_trip_without_planning_basis()
     -> std::io::Result<()> {
         let tmp = tempfile::tempdir()?;
