@@ -64,7 +64,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 
 ## Maps and routes
 
-The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The program does not build a road line itself: it can be taken from a GPX file exported by another service; the trip works without it. Planner buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
+The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The program does not build a road line itself: it can be taken from a GPX file exported by another service; the trip works without it. Planner and Control buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
 
 ## Languages
 

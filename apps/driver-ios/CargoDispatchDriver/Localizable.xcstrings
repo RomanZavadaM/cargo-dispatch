@@ -1306,49 +1306,49 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лінія дороги з’являється, коли диспетчер її порахував."
+            "value": "Лінія дороги є, коли диспетчер додав її до рейсу."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The road line appears once the dispatcher has calculated it."
+            "value": "A road line is shown when the dispatcher has added it to the trip."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Straßenlinie erscheint, sobald der Disponent sie berechnet hat."
+            "value": "Eine Straßenlinie erscheint, wenn der Disponent sie zur Tour hinzugefügt hat."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le tracé routier apparaît une fois calculé par le régulateur."
+            "value": "Un tracé routier apparaît quand le régulateur l’a ajouté au trajet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La línea de carretera aparece cuando el despachador la calcula."
+            "value": "La línea de carretera aparece cuando el despachador la ha añadido al viaje."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "배차 담당자가 계산하면 도로선이 표시됩니다."
+            "value": "배차 담당자가 운행에 도로선을 추가하면 표시됩니다."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "道路線は配車担当が計算すると表示されます。"
+            "value": "配車担当が運行に道路線を追加すると表示されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调度员计算后显示道路线。"
+            "value": "调度员将道路线添加到行程后才会显示。"
           }
         }
       }

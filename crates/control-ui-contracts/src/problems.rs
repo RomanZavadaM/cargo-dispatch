@@ -28,10 +28,12 @@ pub enum ProblemKind {
     PointCompleted,
     LocalRouteEdits,
     RouteFile,
+    MapRoute,
 }
 
 /// Fragments of service messages. The first match wins.
 const FRAGMENTS: &[(&str, ProblemKind)] = &[
+    ("Маршрут не відкрито", ProblemKind::MapRoute),
     ("файл маршруту", ProblemKind::RouteFile),
     ("не зберіг лінію дороги", ProblemKind::TripData),
     ("запам'ятати рейси", ProblemKind::TripData),
@@ -221,6 +223,16 @@ fn texts(kind: ProblemKind) -> [&'static str; 8] {
             "Gateway에 연결할 수 없습니다. 주소와 비밀키를 확인하세요.",
             "Gateway に接続できません。アドレスとシークレットを確認してください。",
             "无法连接 Gateway，请检查地址和密钥。",
+        ],
+        ProblemKind::MapRoute => [
+            "Маршрут не відкрито: потрібні щонайменше дві невиконані точки з координатами, а Google Maps приймає не більше 11.",
+            "The route was not opened: it needs at least two open stops with coordinates, and Google Maps takes no more than 11.",
+            "Route nicht geöffnet: nötig sind mindestens zwei offene Punkte mit Koordinaten; Google Maps nimmt höchstens 11.",
+            "Itinéraire non ouvert : au moins deux points ouverts avec coordonnées ; Google Maps en accepte 11 au plus.",
+            "No se abrió la ruta: se necesitan al menos dos puntos abiertos con coordenadas y Google Maps admite 11 como máximo.",
+            "경로를 열지 못했습니다. 좌표가 있는 미완료 지점이 두 곳 이상 필요하며 Google 지도는 최대 11곳입니다.",
+            "経路を開けませんでした。座標のある未完了地点が2つ以上必要で、Google マップは11地点までです。",
+            "未打开路线：至少需要两个带坐标的未完成地点，Google 地图最多 11 个。",
         ],
         ProblemKind::RouteFile => [
             "Не вдалося взяти маршрут із файла. Потрібен файл GPX із лінією маршруту.",

@@ -64,7 +64,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 
 ## Cartes et itinéraires
 
-La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le programme ne calcule pas le tracé routier : il peut être repris d’un fichier GPX exporté par un autre service ; le trajet fonctionne sans lui. Les boutons de services tiers de Planner ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
+La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le programme ne calcule pas le tracé routier : il peut être repris d’un fichier GPX exporté par un autre service ; le trajet fonctionne sans lui. Les boutons de services tiers de Planner et Control ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
 
 ## Langues
 

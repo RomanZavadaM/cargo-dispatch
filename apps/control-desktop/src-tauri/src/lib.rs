@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod browser;
 mod restore;
 
 use cargo_dispatch_contracts::gpx::{GPX_FILE_LIMIT, read_gpx};
@@ -1336,6 +1337,7 @@ pub fn run() {
             set_trip_figures,
             save_trip_point,
             load_trip_line,
+            browser::open_trip_route,
             send_operator_document,
         ])
         .run(tauri::generate_context!())
@@ -1426,6 +1428,66 @@ mod tests {
         export_package(&package, &draft, &route)?;
         TripFolder::import(&folder, &package)?;
         Ok((trip, folder))
+    }
+
+    #[tokio::test]
+    async fn the_route_for_a_map_service_has_the_open_points_in_their_order() {
+        use cargo_dispatch_control_ui_contracts::MapService;
+
+        let workspace = tempfile::tempdir().expect("workspace");
+        let (_, folder) = create_trip(workspace.path()).expect("trip");
+        let service = DesktopControlService::default();
+        let token = "route-link-token-0001";
+        service
+            .register_trip(RegisterTripInput {
+                folder_path: folder.to_string_lossy().into_owned(),
+                token: token.to_owned(),
+            })
+            .await
+            .expect("registered");
+
+        let refused = service.route_link(token, MapService::GraphHopper);
+        assert!(refused.expect_err("no coordinates").starts_with("Маршрут не відкрито"));
+
+        let trip = service.dashboard(token).expect("dashboard");
+        for (index, point) in trip.points.iter().enumerate() {
+            service
+                .save_point(SavePointInput {
+                    token: token.to_owned(),
+                    based_on_version: trip.trip_version,
+                    point_id: point.point_id.clone(),
+                    is_new: false,
+                    title: point.title.clone(),
+                    // Invented coordinates.
+                    coordinates: Some((50.0, 30.0 + index as f64)),
+                    address: None,
+                })
+                .await
+                .expect("coordinates");
+        }
+        service
+            .save_point(SavePointInput {
+                token: token.to_owned(),
+                based_on_version: trip.trip_version,
+                point_id: "7b".repeat(16),
+                is_new: true,
+                title: "Added".to_owned(),
+                coordinates: Some((51.0, 31.0)),
+                address: None,
+            })
+            .await
+            .expect("added");
+        let link = service
+            .route_link(token, MapService::GraphHopper)
+            .expect("address");
+        assert!(link.starts_with(MapService::GraphHopper.address_start()));
+        assert_eq!(link.matches("point=").count(), trip.points.len() + 1);
+        assert!(link.contains("point=50.000000%2C30.000000&"));
+        assert!(
+            service
+                .route_link("unknown-token-000000", MapService::Google)
+                .is_err()
+        );
     }
 
     #[tokio::test]

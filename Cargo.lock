@@ -484,6 +484,7 @@ dependencies = [
 name = "cargo-dispatch-control-ui-contracts"
 version = "0.7.0"
 dependencies = [
+ "cargo-dispatch-planner-ui-contracts",
  "serde",
 ]
 

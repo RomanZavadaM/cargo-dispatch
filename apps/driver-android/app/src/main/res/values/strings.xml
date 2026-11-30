@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s КБ</string>
     <string name="size_megabytes">%1$s МБ</string>
     <string name="map_title">Карта рейсу</string>
-    <string name="map_provider_note">OpenStreetMap. Лінія дороги з’являється, коли диспетчер її порахував.</string>
+    <string name="map_provider_note">OpenStreetMap. Лінія дороги є, коли диспетчер додав її до рейсу.</string>
 </resources>

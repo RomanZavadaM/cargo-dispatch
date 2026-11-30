@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">行程地图</string>
-    <string name="map_provider_note">OpenStreetMap。调度员计算后显示道路线。</string>
+    <string name="map_provider_note">OpenStreetMap。调度员将道路线添加到行程后才会显示。</string>
 </resources>

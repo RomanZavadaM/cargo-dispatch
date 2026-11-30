@@ -7,4 +7,5 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+cargo-dispatch-planner-ui-contracts = { path = "../planner-ui-contracts" }
 serde = { version = "1", features = ["derive"] }

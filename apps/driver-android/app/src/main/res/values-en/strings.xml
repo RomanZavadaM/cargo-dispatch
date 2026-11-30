@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">Trip map</string>
-    <string name="map_provider_note">OpenStreetMap. The road line appears once the dispatcher has calculated it.</string>
+    <string name="map_provider_note">OpenStreetMap. A road line is shown when the dispatcher has added it to the trip.</string>
 </resources>

@@ -64,7 +64,7 @@
 
 ## 地图与路线
 
-Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。程序本身不计算道路线，可从其他服务导出的 GPX 文件载入；没有道路线行程照常工作。Planner 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
+Control、Planner、浏览器和 Android 使用 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap contributors）地图；iPhone 和 iPad 使用 Apple MapKit。地图提供方可以看到设备 IP 地址和所显示的区域。程序本身不计算道路线，可从其他服务导出的 GPX 文件载入；没有道路线行程照常工作。Planner 和 Control 中的第三方服务按钮仅在点击时发送路线坐标；Google 地图短链接会向 Google 打开以获取地点。
 
 ## 语言
 

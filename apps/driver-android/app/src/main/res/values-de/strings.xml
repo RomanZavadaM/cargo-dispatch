@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">Tourkarte</string>
-    <string name="map_provider_note">OpenStreetMap. Die Straßenlinie erscheint, sobald der Disponent sie berechnet hat.</string>
+    <string name="map_provider_note">OpenStreetMap. Eine Straßenlinie erscheint, wenn der Disponent sie zur Tour hinzugefügt hat.</string>
 </resources>

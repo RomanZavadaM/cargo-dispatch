@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s Ko</string>
     <string name="size_megabytes">%1$s Mo</string>
     <string name="map_title">Carte du trajet</string>
-    <string name="map_provider_note">OpenStreetMap. Le tracé routier apparaît une fois calculé par le régulateur.</string>
+    <string name="map_provider_note">OpenStreetMap. Un tracé routier apparaît quand le régulateur l’a ajouté au trajet.</string>
 </resources>

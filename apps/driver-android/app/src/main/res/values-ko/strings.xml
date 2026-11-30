@@ -70,5 +70,5 @@
     <string name="size_kilobytes">%1$s KB</string>
     <string name="size_megabytes">%1$s MB</string>
     <string name="map_title">운행 지도</string>
-    <string name="map_provider_note">OpenStreetMap. 배차 담당자가 계산하면 도로선이 표시됩니다.</string>
+    <string name="map_provider_note">OpenStreetMap. 배차 담당자가 운행에 도로선을 추가하면 표시됩니다.</string>
 </resources>
