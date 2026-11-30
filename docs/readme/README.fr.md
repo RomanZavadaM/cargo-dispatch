@@ -4,7 +4,7 @@
 
 Régulation d'une flotte de fret : planifier un trajet, le confier à l'exécution, rester en contact avec le conducteur et consigner ce qui s'est réellement passé. Le langage principal de développement est **Rust**.
 
-**Version stable : [v0.7.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.7.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Version stable : [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** Le développement continue ; les versions d'essai figurent dans [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Composants
 
@@ -38,6 +38,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - messages d'erreur dans la langue de l'interface ; heure de position, taille de fichier et nom du point en clair.
 - le répartiteur modifie les points ouverts, en ajoute et saisit les kilomètres et le temps du trajet.
 - tracé routier du trajet en cours depuis un fichier GPX d'un autre service.
+- l'itinéraire du trajet en cours s'ouvre dans Google Maps et GraphHopper.
 
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
@@ -53,6 +54,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - les fichiers passent par morceaux et reprennent après une coupure ;
 - partage de la position ; dans les applications aussi en arrière-plan, activé et arrêté explicitement, avec file de renvoi;
 - la validation d'un point demande une confirmation ; les applications offrent aussi un bouton de navigation, le rattachement d'un fichier à un point, un écran qui s'actualise seul, la conservation du parcours sans réseau (jusqu'à 500 positions) et les fichiers refusés visibles.
+- l'application de navigation vers les points se choisit à l'avance dans les réglages.
 
 ## Liaison et sécurité
 
