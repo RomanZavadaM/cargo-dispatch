@@ -6,14 +6,12 @@ mod i18n;
 // The same eight-language set is enforced by .github/scripts/check-localizations.py.
 use crate::i18n::{ControlStrings, UiLocale, localize_problem, strings};
 use cargo_dispatch_control_ui_contracts::{
-    AccessGuide, AccessStep, ConfigureRoutingInput, ControlUiStatus, CreateManualTripInput,
-    CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint,
-    DashboardVehicleRoutingProfile, DispatchFiguresInput, ListenerMode, OpenPackageInput,
-    OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput, ReorderRouteInput,
-    RoutingAvailabilityState, RoutingProbeResult, RoutingTollPreference, SaveDocumentInput,
-    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
-    UpdateRoutingContextInput, UpdateSessionMetadataInput, format_file_size,
-    is_supported_max_speed_kmh, parse_coordinates, parse_figures, point_label,
+    AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
+    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode,
+    OpenPackageInput, OpenedPackage, OperatorDocumentInput, PickedFile, RegisterTripInput,
+    ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput, StartGatewayInput,
+    StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size, parse_coordinates,
+    parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -515,249 +513,6 @@ fn submit_session_metadata(
     });
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RoutingDraftError {
-    InvalidNumber,
-    ChoiceRequired,
-}
-
-#[derive(Debug, Clone, Default)]
-struct RoutingProfileDraft {
-    height_m: String,
-    width_m: String,
-    length_m: String,
-    gross_weight_t: String,
-    axle_load_t: String,
-    axle_count: String,
-    hazmat: String,
-    hgv: String,
-    exclude_unpaved: String,
-    prefer_truck_routes: String,
-    toll_preference: String,
-    max_speed_kmh: String,
-}
-
-impl RoutingProfileDraft {
-    fn from_profile(profile: Option<&DashboardVehicleRoutingProfile>) -> Self {
-        let Some(profile) = profile else {
-            return Self::default();
-        };
-        Self {
-            height_m: profile
-                .height_m
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            width_m: profile
-                .width_m
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            length_m: profile
-                .length_m
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            gross_weight_t: profile
-                .gross_weight_t
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            axle_load_t: profile
-                .axle_load_t
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            axle_count: profile
-                .axle_count
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-            hazmat: if profile.hazmat { "yes" } else { "no" }.to_owned(),
-            hgv: if profile.hgv { "yes" } else { "no" }.to_owned(),
-            exclude_unpaved: if profile.exclude_unpaved { "yes" } else { "no" }.to_owned(),
-            prefer_truck_routes: if profile.prefer_truck_routes {
-                "yes"
-            } else {
-                "no"
-            }
-            .to_owned(),
-            toll_preference: match profile.toll_preference {
-                RoutingTollPreference::Allow => "allow",
-                RoutingTollPreference::PreferAvoid => "prefer_avoid",
-                RoutingTollPreference::Avoid => "avoid",
-            }
-            .to_owned(),
-            max_speed_kmh: profile
-                .max_speed_kmh
-                .map(|value| value.to_string())
-                .unwrap_or_default(),
-        }
-    }
-
-    fn optional_positive_f64(value: &str) -> Result<Option<f64>, RoutingDraftError> {
-        let value = value.trim();
-        if value.is_empty() {
-            return Ok(None);
-        }
-        let parsed = value
-            .parse::<f64>()
-            .map_err(|_| RoutingDraftError::InvalidNumber)?;
-        if !parsed.is_finite() || parsed <= 0.0 {
-            return Err(RoutingDraftError::InvalidNumber);
-        }
-        Ok(Some(parsed))
-    }
-
-    fn optional_max_speed_kmh(value: &str) -> Result<Option<f64>, RoutingDraftError> {
-        match Self::optional_positive_f64(value)? {
-            Some(speed) if !is_supported_max_speed_kmh(speed) => {
-                Err(RoutingDraftError::InvalidNumber)
-            }
-            speed => Ok(speed),
-        }
-    }
-
-    fn optional_positive_u8(value: &str) -> Result<Option<u8>, RoutingDraftError> {
-        let value = value.trim();
-        if value.is_empty() {
-            return Ok(None);
-        }
-        let parsed = value
-            .parse::<u8>()
-            .map_err(|_| RoutingDraftError::InvalidNumber)?;
-        if parsed == 0 {
-            return Err(RoutingDraftError::InvalidNumber);
-        }
-        Ok(Some(parsed))
-    }
-
-    fn explicit_bool(value: &str) -> Result<bool, RoutingDraftError> {
-        match value {
-            "yes" => Ok(true),
-            "no" => Ok(false),
-            _ => Err(RoutingDraftError::ChoiceRequired),
-        }
-    }
-
-    fn profile(&self) -> Result<DashboardVehicleRoutingProfile, RoutingDraftError> {
-        let toll_preference = match self.toll_preference.as_str() {
-            "allow" => RoutingTollPreference::Allow,
-            "prefer_avoid" => RoutingTollPreference::PreferAvoid,
-            "avoid" => RoutingTollPreference::Avoid,
-            _ => return Err(RoutingDraftError::ChoiceRequired),
-        };
-        Ok(DashboardVehicleRoutingProfile {
-            height_m: Self::optional_positive_f64(&self.height_m)?,
-            width_m: Self::optional_positive_f64(&self.width_m)?,
-            length_m: Self::optional_positive_f64(&self.length_m)?,
-            gross_weight_t: Self::optional_positive_f64(&self.gross_weight_t)?,
-            axle_load_t: Self::optional_positive_f64(&self.axle_load_t)?,
-            axle_count: Self::optional_positive_u8(&self.axle_count)?,
-            hazmat: Self::explicit_bool(&self.hazmat)?,
-            hgv: Self::explicit_bool(&self.hgv)?,
-            exclude_unpaved: Self::explicit_bool(&self.exclude_unpaved)?,
-            prefer_truck_routes: Self::explicit_bool(&self.prefer_truck_routes)?,
-            toll_preference,
-            max_speed_kmh: Self::optional_max_speed_kmh(&self.max_speed_kmh)?,
-        })
-    }
-}
-
-fn routing_profile_summary(profile: &DashboardVehicleRoutingProfile, locale: UiLocale) -> String {
-    let text = strings(locale);
-    let mut parts = Vec::new();
-    if let Some(value) = profile.height_m {
-        parts.push(format!("{}: {value}", text.height_m));
-    }
-    if let Some(value) = profile.width_m {
-        parts.push(format!("{}: {value}", text.width_m));
-    }
-    if let Some(value) = profile.length_m {
-        parts.push(format!("{}: {value}", text.length_m));
-    }
-    if let Some(value) = profile.gross_weight_t {
-        parts.push(format!("{}: {value}", text.gross_weight_t));
-    }
-    if let Some(value) = profile.axle_load_t {
-        parts.push(format!("{}: {value}", text.axle_load_t));
-    }
-    if let Some(value) = profile.axle_count {
-        parts.push(format!("{}: {value}", text.axle_count));
-    }
-    parts.push(format!(
-        "{}: {}",
-        text.hazmat,
-        if profile.hazmat { text.yes } else { text.no }
-    ));
-    parts.push(format!(
-        "{}: {}",
-        text.hgv,
-        if profile.hgv { text.yes } else { text.no }
-    ));
-    parts.push(format!(
-        "{}: {}",
-        text.exclude_unpaved,
-        if profile.exclude_unpaved {
-            text.yes
-        } else {
-            text.no
-        }
-    ));
-    parts.push(format!(
-        "{}: {}",
-        text.prefer_truck_routes,
-        if profile.prefer_truck_routes {
-            text.yes
-        } else {
-            text.no
-        }
-    ));
-    let toll = match profile.toll_preference {
-        RoutingTollPreference::Allow => text.toll_allow,
-        RoutingTollPreference::PreferAvoid => text.toll_prefer_avoid,
-        RoutingTollPreference::Avoid => text.toll_avoid,
-    };
-    parts.push(format!("{}: {toll}", text.toll_preference));
-    if let Some(value) = profile.max_speed_kmh {
-        parts.push(format!("{}: {value}", text.max_speed_kmh));
-    }
-    parts.join(" · ")
-}
-
-fn submit_routing_context(
-    input: UpdateRoutingContextInput,
-    status: RwSignal<Option<ControlUiStatus>>,
-    selected_token: RwSignal<String>,
-    dashboard: RwSignal<Option<TripDashboard>>,
-    message: RwSignal<String>,
-    error: RwSignal<bool>,
-    locale: RwSignal<UiLocale>,
-) {
-    let target = input.token.clone();
-    spawn_local(async move {
-        match invoke::<TripDashboard, _>(
-            "update_routing_context",
-            &serde_json::json!({ "input": input }),
-        )
-        .await
-        {
-            Ok(current) => {
-                if selected_token.get_untracked() == target {
-                    dashboard.set(Some(current));
-                }
-                if let Ok(current_status) = load_status().await {
-                    status.set(Some(current_status));
-                }
-                message.set(
-                    strings(locale.get_untracked())
-                        .routing_context_saved
-                        .to_owned(),
-                );
-                error.set(false);
-            }
-            Err(problem) => {
-                message.set(localize_problem(locale.get_untracked(), &problem));
-                error.set(true);
-            }
-        }
-    });
-}
-
 /// The point being edited: of which trip and plan version.
 #[derive(Clone)]
 struct PointTarget {
@@ -894,7 +649,6 @@ fn main() {
 enum AccessDialog {
     Add,
     Connect,
-    Road,
     Help,
 }
 
@@ -943,10 +697,6 @@ fn ControlApp() -> impl IntoView {
     let lan_port = RwSignal::new("8080".to_owned());
     let gateway_url = RwSignal::new(String::new());
     let gateway_secret = RwSignal::new(String::new());
-    let routing_url = RwSignal::new(String::new());
-    let routing_dataset = RwSignal::new(String::new());
-    let routing_connect_timeout = RwSignal::new("1500".to_owned());
-    let routing_request_timeout = RwSignal::new("10000".to_owned());
     let status = RwSignal::new(None::<ControlUiStatus>);
     let selected_token = RwSignal::new(String::new());
     let dialog = RwSignal::new(None::<AccessDialog>);
@@ -975,12 +725,6 @@ fn ControlApp() -> impl IntoView {
                     && let Some(first) = current.sessions.first()
                 {
                     selected_token.set(first.token.clone());
-                }
-                if let Some(routing) = current.routing.as_ref() {
-                    routing_url.set(routing.base_url.clone());
-                    routing_dataset.set(routing.map_dataset_id.clone());
-                    routing_connect_timeout.set(routing.connect_timeout_ms.to_string());
-                    routing_request_timeout.set(routing.request_timeout_ms.to_string());
                 }
                 status.set(Some(current));
             }
@@ -1494,136 +1238,6 @@ fn ControlApp() -> impl IntoView {
         });
     };
 
-    let configure_routing = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        let base_url = routing_url.get_untracked().trim().to_owned();
-        let map_dataset_id = routing_dataset.get_untracked().trim().to_owned();
-        if base_url.is_empty() {
-            message.set(
-                strings(locale.get_untracked())
-                    .routing_url_required
-                    .to_owned(),
-            );
-            error.set(true);
-            return;
-        }
-        if map_dataset_id.is_empty() {
-            message.set(
-                strings(locale.get_untracked())
-                    .routing_dataset_required
-                    .to_owned(),
-            );
-            error.set(true);
-            return;
-        }
-        let connect_timeout_ms = match routing_connect_timeout
-            .get_untracked()
-            .trim()
-            .parse::<u64>()
-        {
-            Ok(value) if (100..=30_000).contains(&value) => value,
-            _ => {
-                message.set(
-                    strings(locale.get_untracked())
-                        .invalid_routing_timeout
-                        .to_owned(),
-                );
-                error.set(true);
-                return;
-            }
-        };
-        let request_timeout_ms = match routing_request_timeout
-            .get_untracked()
-            .trim()
-            .parse::<u64>()
-        {
-            Ok(value) if (250..=120_000).contains(&value) && value >= connect_timeout_ms => value,
-            _ => {
-                message.set(
-                    strings(locale.get_untracked())
-                        .invalid_routing_timeout
-                        .to_owned(),
-                );
-                error.set(true);
-                return;
-            }
-        };
-        busy.set(true);
-        let input = ConfigureRoutingInput {
-            base_url,
-            map_dataset_id,
-            connect_timeout_ms,
-            request_timeout_ms,
-        };
-        spawn_local(async move {
-            let result = invoke("configure_routing", &serde_json::json!({ "input": input })).await;
-            set_status_result(result, strings(locale.get_untracked()).routing_configured);
-        });
-    };
-
-    let test_routing = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        spawn_local(async move {
-            match invoke::<RoutingProbeResult, _>("test_routing", &serde_json::json!({})).await {
-                Ok(probe) => {
-                    let text = match probe.state {
-                        RoutingAvailabilityState::NotConfigured => strings(locale.get_untracked())
-                            .routing_not_configured
-                            .to_owned(),
-                        RoutingAvailabilityState::Ok => {
-                            let version = probe
-                                .engine_version
-                                .as_deref()
-                                .map(|value| format!(" · Valhalla {value}"))
-                                .unwrap_or_default();
-                            format!(
-                                "{}{version}",
-                                strings(locale.get_untracked()).routing_available
-                            )
-                        }
-                        RoutingAvailabilityState::Timeout => {
-                            strings(locale.get_untracked()).routing_timeout.to_owned()
-                        }
-                        RoutingAvailabilityState::EngineUnavailable => {
-                            strings(locale.get_untracked())
-                                .routing_unavailable
-                                .to_owned()
-                        }
-                        RoutingAvailabilityState::DatasetMissing => strings(locale.get_untracked())
-                            .routing_dataset_missing
-                            .to_owned(),
-                        RoutingAvailabilityState::EngineError => {
-                            strings(locale.get_untracked()).routing_error.to_owned()
-                        }
-                    };
-                    error.set(probe.state != RoutingAvailabilityState::Ok);
-                    message.set(text);
-                }
-                Err(problem) => {
-                    message.set(localize_problem(locale.get_untracked(), &problem));
-                    error.set(true);
-                }
-            }
-            busy.set(false);
-        });
-    };
-
-    let disable_routing = move |_| {
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        spawn_local(async move {
-            let result = invoke("disable_routing", &serde_json::json!({})).await;
-            set_status_result(result, strings(locale.get_untracked()).routing_disabled);
-        });
-    };
-
     let pick_file = move |_| {
         spawn_local(async move {
             match invoke::<Option<PickedFile>, _>("pick_operator_file", &serde_json::json!({}))
@@ -1769,9 +1383,6 @@ fn ControlApp() -> impl IntoView {
                 <button class="primary" type="button" on:click=move |_| dialog.set(Some(AccessDialog::Connect))>
                     {move || strings(locale.get()).broadcast}
                 </button>
-                <button type="button" on:click=move |_| dialog.set(Some(AccessDialog::Road))>
-                    {move || strings(locale.get()).routing_engine}
-                </button>
                 <button type="button" on:click=move |_| dialog.set(Some(AccessDialog::Help))>
                     {move || strings(locale.get()).help_title}
                 </button>
@@ -1914,12 +1525,7 @@ fn ControlApp() -> impl IntoView {
                                 RwSignal::new(session.vehicle_label.clone().unwrap_or_default());
                             let edit_vehicle_type =
                                 RwSignal::new(session.vehicle_type.clone().unwrap_or_default());
-                            let edit_routing_profile = RwSignal::new(
-                                RoutingProfileDraft::from_profile(session.routing_profile.as_ref()),
-                            );
                             let edit_token = session.token.clone();
-                            let routing_token_apply = session.token.clone();
-                            let routing_token_clear = session.token.clone();
                             view! {
                                 <li>
                                     <div><strong>{move || live.get().map(|value| value.display_name)}</strong></div>
@@ -2044,167 +1650,6 @@ fn ControlApp() -> impl IntoView {
                                         >
                                             {move || strings(locale.get()).save}
                                         </button>
-                                        <h4>{move || strings(locale.get()).routing_context}</h4>
-                                        <p class="note">{move || strings(locale.get()).routing_context_note}</p>
-                                        <div class="grid">
-                                            <label>
-                                                {move || strings(locale.get()).height_m}
-                                                <input type="number" step="0.01" min="0"
-                                                    prop:value=move || edit_routing_profile.get().height_m
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.height_m = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).width_m}
-                                                <input type="number" step="0.01" min="0"
-                                                    prop:value=move || edit_routing_profile.get().width_m
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.width_m = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).length_m}
-                                                <input type="number" step="0.01" min="0"
-                                                    prop:value=move || edit_routing_profile.get().length_m
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.length_m = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).gross_weight_t}
-                                                <input type="number" step="0.01" min="0"
-                                                    prop:value=move || edit_routing_profile.get().gross_weight_t
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.gross_weight_t = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).axle_load_t}
-                                                <input type="number" step="0.01" min="0"
-                                                    prop:value=move || edit_routing_profile.get().axle_load_t
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.axle_load_t = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).axle_count}
-                                                <input type="number" step="1" min="1" max="255"
-                                                    prop:value=move || edit_routing_profile.get().axle_count
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.axle_count = event_target_value(&event))
-                                                />
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).hazmat}
-                                                <select
-                                                    prop:value=move || edit_routing_profile.get().hazmat
-                                                    on:change=move |event| edit_routing_profile.update(|draft| draft.hazmat = event_target_value(&event))
-                                                >
-                                                    <option value="">{move || strings(locale.get()).not_specified}</option>
-                                                    <option value="yes">{move || strings(locale.get()).yes}</option>
-                                                    <option value="no">{move || strings(locale.get()).no}</option>
-                                                </select>
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).hgv}
-                                                <select
-                                                    prop:value=move || edit_routing_profile.get().hgv
-                                                    on:change=move |event| edit_routing_profile.update(|draft| draft.hgv = event_target_value(&event))
-                                                >
-                                                    <option value="">{move || strings(locale.get()).not_specified}</option>
-                                                    <option value="yes">{move || strings(locale.get()).yes}</option>
-                                                    <option value="no">{move || strings(locale.get()).no}</option>
-                                                </select>
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).exclude_unpaved}
-                                                <select
-                                                    prop:value=move || edit_routing_profile.get().exclude_unpaved
-                                                    on:change=move |event| edit_routing_profile.update(|draft| draft.exclude_unpaved = event_target_value(&event))
-                                                >
-                                                    <option value="">{move || strings(locale.get()).not_specified}</option>
-                                                    <option value="yes">{move || strings(locale.get()).yes}</option>
-                                                    <option value="no">{move || strings(locale.get()).no}</option>
-                                                </select>
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).prefer_truck_routes}
-                                                <select
-                                                    prop:value=move || edit_routing_profile.get().prefer_truck_routes
-                                                    on:change=move |event| edit_routing_profile.update(|draft| draft.prefer_truck_routes = event_target_value(&event))
-                                                >
-                                                    <option value="">{move || strings(locale.get()).not_specified}</option>
-                                                    <option value="yes">{move || strings(locale.get()).yes}</option>
-                                                    <option value="no">{move || strings(locale.get()).no}</option>
-                                                </select>
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).toll_preference}
-                                                <select
-                                                    prop:value=move || edit_routing_profile.get().toll_preference
-                                                    on:change=move |event| edit_routing_profile.update(|draft| draft.toll_preference = event_target_value(&event))
-                                                >
-                                                    <option value="">{move || strings(locale.get()).not_specified}</option>
-                                                    <option value="allow">{move || strings(locale.get()).toll_allow}</option>
-                                                    <option value="prefer_avoid">{move || strings(locale.get()).toll_prefer_avoid}</option>
-                                                    <option value="avoid">{move || strings(locale.get()).toll_avoid}</option>
-                                                </select>
-                                            </label>
-                                            <label>
-                                                {move || strings(locale.get()).max_speed_kmh}
-                                                <input type="number" step="0.1" min="10" max="252"
-                                                    prop:value=move || edit_routing_profile.get().max_speed_kmh
-                                                    on:input=move |event| edit_routing_profile.update(|draft| draft.max_speed_kmh = event_target_value(&event))
-                                                />
-                                            </label>
-                                        </div>
-                                        <div class="actions">
-                                            <button
-                                                class="primary"
-                                                type="button"
-                                                on:click=move |_| {
-                                                    match edit_routing_profile.get_untracked().profile() {
-                                                        Ok(profile) => submit_routing_context(
-                                                            UpdateRoutingContextInput {
-                                                                token: routing_token_apply.clone(),
-                                                                profile: Some(profile),
-                                                            },
-                                                            status,
-                                                            selected_token,
-                                                            dashboard,
-                                                            message,
-                                                            error,
-                                                            locale,
-                                                        ),
-                                                        Err(RoutingDraftError::InvalidNumber) => {
-                                                            message.set(strings(locale.get_untracked()).invalid_routing_value.to_owned());
-                                                            error.set(true);
-                                                        }
-                                                        Err(RoutingDraftError::ChoiceRequired) => {
-                                                            message.set(strings(locale.get_untracked()).routing_choice_required.to_owned());
-                                                            error.set(true);
-                                                        }
-                                                    }
-                                                }
-                                            >
-                                                {move || strings(locale.get()).apply_routing_context}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                on:click=move |_| {
-                                                    submit_routing_context(
-                                                        UpdateRoutingContextInput {
-                                                            token: routing_token_clear.clone(),
-                                                            profile: None,
-                                                        },
-                                                        status,
-                                                        selected_token,
-                                                        dashboard,
-                                                        message,
-                                                        error,
-                                                        locale,
-                                                    );
-                                                    edit_routing_profile.set(RoutingProfileDraft::default());
-                                                }
-                                            >
-                                                {move || strings(locale.get()).clear_routing_context}
-                                            </button>
-                                        </div>
                                         <div><strong>{move || format!("{}: ", strings(locale.get()).token)}</strong><code>{session_token}</code></div>
                                     </details>
                                     <button
@@ -2438,7 +1883,6 @@ fn ControlApp() -> impl IntoView {
                 </div>
             </div>
 
-
             <div class="access-dialog manager-only" class:open=move || dialog.get() == Some(AccessDialog::Connect)>
                 <div class="access-box">
                     <div class="access-head">
@@ -2613,99 +2057,6 @@ fn ControlApp() -> impl IntoView {
                 </div>
             </div>
 
-            <div class="access-dialog manager-only" class:open=move || dialog.get() == Some(AccessDialog::Road)>
-                <div class="access-box">
-                    <div class="access-head">
-                        <h2>{move || strings(locale.get()).routing_engine}</h2>
-                        <button type="button" on:click=move |_| dialog.set(None)>
-                            {move || strings(locale.get()).close}
-                        </button>
-                    </div>
-                <p>{move || strings(locale.get()).road_optional}</p>
-                <div class="grid">
-                    <label>
-                        {move || strings(locale.get()).valhalla_address}
-                        <input
-                            id="routing-url"
-                            type="url"
-                            prop:value=move || routing_url.get()
-                            on:input=move |event| routing_url.set(event_target_value(&event))
-                        />
-                        <span class="hint">{move || format!("{} {}", strings(locale.get()).example_prefix, r"http://127.0.0.1:8002")}</span>
-                    </label>
-                    <label>
-                        {move || strings(locale.get()).map_dataset}
-                        <input
-                            id="routing-dataset"
-                            type="text"
-                            prop:value=move || routing_dataset.get()
-                            on:input=move |event| routing_dataset.set(event_target_value(&event))
-                        />
-                        <span class="hint">{move || format!("{} {}", strings(locale.get()).example_prefix, r"europe-2026-11")}</span>
-                    </label>
-                </div>
-                <details>
-                    <summary>{move || strings(locale.get()).advanced}</summary>
-                    <div class="grid">
-                    <label>
-                        {move || strings(locale.get()).connect_timeout_ms}
-                        <input
-                            id="routing-connect-timeout"
-                            type="number"
-                            min="100"
-                            max="30000"
-                            prop:value=move || routing_connect_timeout.get()
-                            on:input=move |event| routing_connect_timeout.set(event_target_value(&event))
-                        />
-                    </label>
-                    <label>
-                        {move || strings(locale.get()).request_timeout_ms}
-                        <input
-                            id="routing-request-timeout"
-                            type="number"
-                            min="250"
-                            max="120000"
-                            prop:value=move || routing_request_timeout.get()
-                            on:input=move |event| routing_request_timeout.set(event_target_value(&event))
-                        />
-                    </label>
-                    </div>
-                </details>
-                <div class="actions">
-                    <button class="primary" type="button" on:click=configure_routing disabled=move || busy.get()>
-                        {move || strings(locale.get()).configure_routing}
-                    </button>
-                    <button type="button" on:click=test_routing disabled=move || busy.get()>
-                        {move || strings(locale.get()).check_routing}
-                    </button>
-                    <button type="button" on:click=disable_routing disabled=move || busy.get()>
-                        {move || strings(locale.get()).disable_routing}
-                    </button>
-                </div>
-                <div class="status">
-                    {move || {
-                        status
-                            .get()
-                            .and_then(|current| current.routing)
-                            .map(|routing| {
-                                format!(
-                                    "{} · {} · {} / {} ms",
-                                    routing.base_url,
-                                    routing.map_dataset_id,
-                                    routing.connect_timeout_ms,
-                                    routing.request_timeout_ms
-                                )
-                            })
-                            .unwrap_or_else(|| {
-                                strings(locale.get()).routing_not_configured.to_owned()
-                            })
-                    }}
-                </div>
-                <p class="note">{move || strings(locale.get()).routing_note}</p>
-                </div>
-            </div>
-
-
             <div class="access-dialog manager-only" class:open=move || dialog.get() == Some(AccessDialog::Help)>
                 <div class="access-box">
                     <div class="access-head">
@@ -2716,7 +2067,6 @@ fn ControlApp() -> impl IntoView {
                     </div>
                     <p>{move || strings(locale.get()).help_local}</p>
                     <p>{move || strings(locale.get()).help_internet}</p>
-                    <p>{move || strings(locale.get()).road_optional}</p>
                     <p>{move || strings(locale.get()).help_restart}</p>
                 </div>
             </div>
@@ -2827,7 +2177,6 @@ fn ControlApp() -> impl IntoView {
                         .or(actual_context.endpoint_id.clone());
                     let actual_vehicle = actual_context.vehicle_label.clone();
                     let actual_vehicle_type = actual_context.vehicle_type.clone();
-                    let actual_routing_profile = actual_context.routing_profile.clone();
                     let trip_id = trip.trip_id.clone();
                     let version = trip.trip_version;
 
@@ -2960,17 +2309,6 @@ fn ControlApp() -> impl IntoView {
                                         <strong>{move || format!("{}: ", strings(locale.get()).vehicle_type)}</strong>
                                         {actual_vehicle_type.unwrap_or_else(|| "—".to_owned())}
                                     </p>
-                                    <h4>{move || strings(locale.get()).routing_context}</h4>
-                                    {match actual_routing_profile {
-                                        Some(profile) => view! {
-                                            <p class="note">
-                                                {move || routing_profile_summary(&profile, locale.get())}
-                                            </p>
-                                        }.into_any(),
-                                        None => view! {
-                                            <p class="note">{move || strings(locale.get()).not_specified}</p>
-                                        }.into_any(),
-                                    }}
                                 </div>
                             </div>
 

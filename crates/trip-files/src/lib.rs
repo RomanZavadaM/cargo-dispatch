@@ -12,7 +12,6 @@ use cargo_dispatch_control::{
     RouteGeometryUpdateError, StoredTripPlan, TripImportCandidate,
 };
 use cargo_dispatch_domain::{CargoId, DocumentId, DriverEndpointId, PointId, TripId};
-use cargo_dispatch_geo::VehicleRoutingProfile;
 use cargo_dispatch_planner::PlannerTripExportDraft;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -844,7 +843,7 @@ struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     planning_basis: Option<PlanningBasisFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    routing_profile: Option<VehicleRoutingProfile>,
+    routing_profile: Option<RetiredSetting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     road_geometry: Option<RoadGeometryFile>,
 }
@@ -871,21 +870,6 @@ impl Manifest {
         Ok(Some(basis))
     }
 
-    fn validated_routing_profile(&self) -> io::Result<Option<VehicleRoutingProfile>> {
-        let Some(profile) = self.routing_profile.clone() else {
-            return Ok(None);
-        };
-        profile.validate().map_err(invalid)?;
-        if let Some(geometry) = &self.road_geometry
-            && geometry.routing.profile_fingerprint != profile.profile_fingerprint()
-        {
-            return Err(invalid(
-                "routing profile does not match geometry fingerprint",
-            ));
-        }
-        Ok(Some(profile))
-    }
-
     fn candidate(&self) -> io::Result<TripImportCandidate> {
         if self.schema != TRIP_PACKAGE_SCHEMA_NAME
             || self.schema_version[0] != CURRENT_SCHEMA_VERSION.major
@@ -909,7 +893,6 @@ impl Manifest {
         let route_points = points(&self.points)?;
         validate_route_points(&route_points).map_err(invalid)?;
         self.validated_planning_basis(&route_points)?;
-        self.validated_routing_profile()?;
         let route_geometry = self.road_geometry.as_ref().map(TripRoadGeometry::from);
         if let Some(geometry) = &route_geometry {
             validate_trip_road_geometry(geometry).map_err(invalid)?;
@@ -954,9 +937,6 @@ pub fn export_package(
         return Err(invalid("route differs from Planner export"));
     }
     let h = &draft.header;
-    if draft.routing_profile.is_some() && h.schema_version.minor < 3 {
-        return Err(invalid("routing profile requires trip package schema 1.3"));
-    }
     if draft.planning_basis.is_some() && h.schema_version.minor < 4 {
         return Err(invalid("planning basis requires trip package schema 1.4"));
     }
@@ -982,7 +962,7 @@ pub fn export_package(
         operator: draft.created_by.as_bytes(),
         points: route.iter().map(Point::from).collect(),
         planning_basis: draft.planning_basis.as_ref().map(PlanningBasisFile::from),
-        routing_profile: draft.routing_profile.clone(),
+        routing_profile: None,
         road_geometry: draft.route_geometry.as_ref().map(RoadGeometryFile::from),
     };
     manifest.candidate()?;
@@ -1040,6 +1020,10 @@ pub struct DispatchFigures {
     pub route_revision: u64,
 }
 
+/// A road calculation setting stored by versions up to 0.6.0. Packages and
+/// folders that carry one stay readable; the program does not use it.
+type RetiredSetting = serde_json::Value;
+
 #[derive(Debug, Serialize, Deserialize)]
 enum Change {
     Import(Box<Manifest>),
@@ -1054,14 +1038,14 @@ enum Change {
     DocumentStored(DocumentEntry),
     DriverLocation(DriverLocationSample),
     SessionMetadata(SessionMetadataFile),
-    ActiveRoutingProfile(Option<VehicleRoutingProfile>),
+    /// Written by versions up to 0.6.0 when road settings changed. It is no
+    /// longer written, but folders that contain it must keep opening.
+    ActiveRoutingProfile(Option<RetiredSetting>),
     DispatchFigures(Option<DispatchFigures>),
 }
 
 struct ApplyAux<'a> {
     planning_basis: &'a mut Option<TripPlanningBasis>,
-    routing_profile: &'a mut Option<VehicleRoutingProfile>,
-    active_routing_profile: &'a mut Option<VehicleRoutingProfile>,
     session_metadata: &'a mut ActiveTripSessionMetadata,
     dispatch_figures: &'a mut Option<DispatchFigures>,
 }
@@ -1076,8 +1060,6 @@ fn apply(
 ) -> io::Result<()> {
     let ApplyAux {
         planning_basis,
-        routing_profile,
-        active_routing_profile,
         session_metadata,
         dispatch_figures,
     } = aux;
@@ -1088,7 +1070,6 @@ fn apply(
             }
             let route_points = points(&m.points)?;
             let incoming_basis = m.validated_planning_basis(&route_points)?;
-            let incoming_profile = m.validated_routing_profile()?;
             let result = reg.import(m.candidate()?).map_err(invalid)?;
             // A newer plan replaces what was corrected for the older one.
             if matches!(result, ImportResult::AppliedNewerVersion { .. }) {
@@ -1101,7 +1082,6 @@ fn apply(
                     | ImportResult::IdempotentSameVersion
             ) {
                 *planning_basis = incoming_basis;
-                *routing_profile = incoming_profile;
             }
         }
         Change::ManualCreate(file) => {
@@ -1117,8 +1097,6 @@ fn apply(
                 return Err(invalid("manual trip creation must create version 1"));
             }
             *planning_basis = incoming_basis;
-            *routing_profile = None;
-            *active_routing_profile = None;
         }
         Change::Complete(id) => {
             reg.mark_point_completed(trip, PointId::from_bytes(*id).map_err(invalid)?)
@@ -1190,11 +1168,8 @@ fn apply(
         Change::SessionMetadata(file) => {
             *session_metadata = file.typed()?;
         }
-        Change::ActiveRoutingProfile(profile) => {
-            if let Some(profile) = profile {
-                profile.validate().map_err(invalid)?;
-            }
-            *active_routing_profile = profile.clone();
+        Change::ActiveRoutingProfile(_) => {
+            // The road line stored before this entry was dropped when it was written.
             reg.invalidate_route_geometry(trip)
                 .map_err(|error| match error {
                     RouteGeometryUpdateError::TripNotFound => invalid("missing trip"),
@@ -1225,8 +1200,6 @@ pub struct TripFolder {
     plan_version_count: u64,
     registry: InMemoryTripRegistry,
     planning_basis: Option<TripPlanningBasis>,
-    routing_profile: Option<VehicleRoutingProfile>,
-    active_routing_profile: Option<VehicleRoutingProfile>,
     session_metadata: ActiveTripSessionMetadata,
     documents: std::collections::BTreeMap<DocumentId, StoredDocument>,
     dispatch_figures: Option<DispatchFigures>,
@@ -1250,8 +1223,6 @@ impl TripFolder {
             plan_version_count: 0,
             registry: InMemoryTripRegistry::default(),
             planning_basis: None,
-            routing_profile: None,
-            active_routing_profile: None,
             session_metadata: ActiveTripSessionMetadata::default(),
             dispatch_figures: None,
             documents: std::collections::BTreeMap::new(),
@@ -1268,8 +1239,6 @@ impl TripFolder {
                 &mut this.registry,
                 ApplyAux {
                     planning_basis: &mut this.planning_basis,
-                    routing_profile: &mut this.routing_profile,
-                    active_routing_profile: &mut this.active_routing_profile,
                     session_metadata: &mut this.session_metadata,
                     dispatch_figures: &mut this.dispatch_figures,
                 },
@@ -1368,16 +1337,6 @@ impl TripFolder {
     }
 
     #[must_use]
-    pub fn routing_profile(&self) -> Option<&VehicleRoutingProfile> {
-        self.routing_profile.as_ref()
-    }
-
-    #[must_use]
-    pub fn active_routing_profile(&self) -> Option<&VehicleRoutingProfile> {
-        self.active_routing_profile.as_ref()
-    }
-
-    #[must_use]
     pub const fn session_metadata(&self) -> &ActiveTripSessionMetadata {
         &self.session_metadata
     }
@@ -1470,8 +1429,6 @@ impl TripFolder {
         }
         let mut updated = self.registry.clone();
         let mut updated_planning_basis = self.planning_basis.clone();
-        let mut updated_routing_profile = self.routing_profile.clone();
-        let mut updated_active_routing_profile = self.active_routing_profile.clone();
         let mut updated_session_metadata = self.session_metadata.clone();
         let mut updated_dispatch_figures = self.dispatch_figures;
         let mut updated_documents = self.documents.clone();
@@ -1481,8 +1438,6 @@ impl TripFolder {
             &mut updated,
             ApplyAux {
                 planning_basis: &mut updated_planning_basis,
-                routing_profile: &mut updated_routing_profile,
-                active_routing_profile: &mut updated_active_routing_profile,
                 session_metadata: &mut updated_session_metadata,
                 dispatch_figures: &mut updated_dispatch_figures,
             },
@@ -1494,8 +1449,6 @@ impl TripFolder {
         let registry_changed = updated.get(self.trip) != self.registry.get(self.trip);
         if !registry_changed
             && updated_planning_basis == self.planning_basis
-            && updated_routing_profile == self.routing_profile
-            && updated_active_routing_profile == self.active_routing_profile
             && updated_session_metadata == self.session_metadata
             && updated_dispatch_figures == self.dispatch_figures
             && updated_documents == self.documents
@@ -1512,8 +1465,6 @@ impl TripFolder {
         publish(file, &path)?;
         self.registry = updated;
         self.planning_basis = updated_planning_basis;
-        self.routing_profile = updated_routing_profile;
-        self.active_routing_profile = updated_active_routing_profile;
         self.session_metadata = updated_session_metadata;
         self.dispatch_figures = updated_dispatch_figures;
         self.documents = updated_documents;
@@ -1573,21 +1524,6 @@ impl TripFolder {
             local_route_revision: displayed.local_route_revision,
             geometry: RoadGeometryFile::from(geometry),
         })
-    }
-
-    pub fn set_active_routing_profile(
-        &mut self,
-        profile: Option<VehicleRoutingProfile>,
-    ) -> io::Result<()> {
-        if let Some(profile) = &profile {
-            profile.validate().map_err(invalid)?;
-        }
-        if self.active_routing_profile == profile
-            && !(profile.is_none() && self.state().route_geometry.is_some())
-        {
-            return Ok(());
-        }
-        self.record(Change::ActiveRoutingProfile(profile))
     }
 
     #[must_use]
@@ -1816,7 +1752,6 @@ mod tests {
     use cargo_dispatch_contracts::{ReplanReasonCode, ReplanRequest, SchemaVersion};
     use cargo_dispatch_control::ReplanRequestDraft;
     use cargo_dispatch_domain::{OperatorId, ReplanRequestId, WorkingRouteId};
-    use cargo_dispatch_geo::{TollPreference, VehicleRoutingProfile};
     use cargo_dispatch_planner::{
         InMemoryTripExportHistory, PlannerTripExportRecord, WorkingRouteState,
         apply_planner_replan, build_trip_export_draft, manual_working_route,
@@ -1854,11 +1789,56 @@ mod tests {
                 vehicle_type: "synthetic truck".to_owned(),
                 cargos: Vec::new(),
             }),
-            routing_profile: None,
             route_geometry: None,
         };
         export_package(path, &draft, &route)?;
         Ok((trip, route))
+    }
+
+    #[test]
+    fn folders_and_packages_with_retired_road_settings_still_open() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let package = tmp.path().join("old.zip");
+        let folder = tmp.path().join("old-trip");
+        let (trip, route) = create_test_package(&package, 91, 92)?;
+
+        // A package as 0.6.0 and older could write it.
+        let mut plan = Vec::new();
+        ZipArchive::new(File::open(&package)?)?
+            .by_name("plan.json")?
+            .read_to_end(&mut plan)?;
+        let mut manifest: serde_json::Value = serde_json::from_slice(&plan)?;
+        manifest["routing_profile"] = serde_json::json!({"height_m": null, "hgv": true});
+        let mut zip = ZipWriter::new(File::create(&package)?);
+        zip.start_file(
+            "plan.json",
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+        )?;
+        zip.write_all(&serde_json::to_vec(&manifest)?)?;
+        zip.finish()?;
+
+        TripFolder::import(&folder, &package)?;
+        // Entries an older Control appended when road settings changed.
+        fs::write(
+            folder.join(format!("{:020}.json", 2)),
+            br#"{"ActiveRoutingProfile":{"height_m":4.0,"hgv":true}}"#,
+        )?;
+        fs::write(
+            folder.join(format!("{:020}.json", 3)),
+            br#"{"ActiveRoutingProfile":null}"#,
+        )?;
+        let mut reopened = TripFolder::open(&folder, trip)?;
+        assert_eq!(reopened.state().route_points, route);
+        assert!(reopened.state().route_geometry.is_none());
+
+        // The folder stays usable and the same package is still the same plan.
+        let before = reopened.state();
+        reopened.driver_order(&before, &[route[1].point_id, route[0].point_id])?;
+        assert_eq!(
+            TripFolder::open(&folder, trip)?.state().route_points[0].point_id,
+            route[1].point_id
+        );
+        Ok(())
     }
 
     #[test]
@@ -1929,10 +1909,9 @@ mod tests {
             created_by: OperatorId::from_bytes([35; 16]).unwrap(),
             ordered_point_ids: route.iter().map(|point| point.point_id).collect(),
             planning_basis: None,
-            routing_profile: None,
             route_geometry: Some(TripRoadGeometry {
                 routing: TripRoutingIdentity {
-                    engine: "valhalla".to_owned(),
+                    engine: "synthetic-test".to_owned(),
                     engine_version: "3.9.2".to_owned(),
                     map_dataset_id: "fixture".to_owned(),
                     profile_fingerprint: "profile".to_owned(),
@@ -1961,203 +1940,6 @@ mod tests {
 
         let recovered = TripFolder::open(&folder, trip)?;
         assert!(recovered.state().route_geometry.is_none());
-        Ok(())
-    }
-
-    fn routing_profile_fixture() -> VehicleRoutingProfile {
-        VehicleRoutingProfile {
-            height_m: None,
-            width_m: Some(2.45),
-            length_m: Some(12.0),
-            gross_weight_t: Some(18.0),
-            axle_load_t: None,
-            axle_count: Some(2),
-            hazmat: false,
-            hgv: true,
-            exclude_unpaved: true,
-            prefer_truck_routes: true,
-            toll_preference: TollPreference::Allow,
-            max_speed_kmh: None,
-        }
-    }
-
-    #[test]
-    fn schema_1_3_roundtrips_actual_routing_profile() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let package = tmp.path().join("profile.zip");
-        let folder = tmp.path().join("profile-trip");
-        let trip = TripId::from_bytes([41; 16]).unwrap();
-        let route = vec![
-            TripRoutePoint {
-                point_id: PointId::from_bytes([42; 16]).unwrap(),
-                sequence: 1,
-                kind: TripPointKind::Load,
-                title: "A".to_owned(),
-                navigation: Some(TripNavigationTarget {
-                    latitude_e7: 498_393_000,
-                    longitude_e7: 240_296_000,
-                    address: None,
-                }),
-            },
-            TripRoutePoint {
-                point_id: PointId::from_bytes([43; 16]).unwrap(),
-                sequence: 2,
-                kind: TripPointKind::Unload,
-                title: "B".to_owned(),
-                navigation: Some(TripNavigationTarget {
-                    latitude_e7: 498_430_000,
-                    longitude_e7: 240_360_000,
-                    address: None,
-                }),
-            },
-        ];
-        let profile = routing_profile_fixture();
-        let mut header = TripPackageHeader::new(trip, TripVersion::new(1).unwrap(), None).unwrap();
-        header.schema_version = SchemaVersion::new(1, 3);
-        let draft = PlannerTripExportDraft {
-            header,
-            working_route_id: WorkingRouteId::from_bytes([44; 16]).unwrap(),
-            working_route_revision: 1,
-            created_at_unix_ms: 1,
-            created_by: OperatorId::from_bytes([45; 16]).unwrap(),
-            ordered_point_ids: route.iter().map(|point| point.point_id).collect(),
-            planning_basis: None,
-            routing_profile: Some(profile.clone()),
-            route_geometry: None,
-        };
-
-        export_package(&package, &draft, &route)?;
-        let imported = TripFolder::import(&folder, &package)?;
-        assert_eq!(imported.routing_profile(), Some(&profile));
-        drop(imported);
-        let reopened = TripFolder::open(&folder, trip)?;
-        assert_eq!(reopened.routing_profile(), Some(&profile));
-        Ok(())
-    }
-
-    #[test]
-    fn stored_profile_with_unsupported_max_speed_stays_readable() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let package = tmp.path().join("stored-speed.zip");
-        let folder = tmp.path().join("stored-speed-trip");
-        let trip = TripId::from_bytes([91; 16]).unwrap();
-        let route = vec![TripRoutePoint {
-            point_id: PointId::from_bytes([92; 16]).unwrap(),
-            sequence: 1,
-            kind: TripPointKind::Load,
-            title: "A".to_owned(),
-            navigation: None,
-        }];
-        let mut profile = routing_profile_fixture();
-        profile.max_speed_kmh = Some(300.0);
-        let draft = PlannerTripExportDraft {
-            header: TripPackageHeader::new(trip, TripVersion::new(1).unwrap(), None).unwrap(),
-            working_route_id: WorkingRouteId::from_bytes([93; 16]).unwrap(),
-            working_route_revision: 1,
-            created_at_unix_ms: 1,
-            created_by: OperatorId::from_bytes([94; 16]).unwrap(),
-            ordered_point_ids: route.iter().map(|point| point.point_id).collect(),
-            planning_basis: Some(TripPlanningBasis {
-                route_estimate: None,
-                vehicle_type: "synthetic truck".to_owned(),
-                cargos: Vec::new(),
-            }),
-            routing_profile: Some(profile.clone()),
-            route_geometry: None,
-        };
-
-        export_package(&package, &draft, &route)?;
-        let mut imported = TripFolder::import(&folder, &package)?;
-        assert_eq!(imported.routing_profile(), Some(&profile));
-        imported.set_active_routing_profile(Some(profile.clone()))?;
-        drop(imported);
-
-        let reopened = TripFolder::open(&folder, trip)?;
-        assert_eq!(reopened.routing_profile(), Some(&profile));
-        assert_eq!(reopened.active_routing_profile(), Some(&profile));
-        Ok(())
-    }
-
-    #[test]
-    fn active_routing_profile_is_durable_and_invalidates_planner_geometry() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let package = tmp.path().join("active-routing-profile.zip");
-        let folder = tmp.path().join("active-routing-profile-trip");
-        let trip = TripId::from_bytes([61; 16]).unwrap();
-        let route = vec![
-            TripRoutePoint {
-                point_id: PointId::from_bytes([62; 16]).unwrap(),
-                sequence: 1,
-                kind: TripPointKind::Load,
-                title: "A".to_owned(),
-                navigation: Some(TripNavigationTarget {
-                    latitude_e7: 498_393_000,
-                    longitude_e7: 240_296_000,
-                    address: None,
-                }),
-            },
-            TripRoutePoint {
-                point_id: PointId::from_bytes([63; 16]).unwrap(),
-                sequence: 2,
-                kind: TripPointKind::Unload,
-                title: "B".to_owned(),
-                navigation: Some(TripNavigationTarget {
-                    latitude_e7: 498_430_000,
-                    longitude_e7: 240_360_000,
-                    address: None,
-                }),
-            },
-        ];
-        let planner_profile = routing_profile_fixture();
-        let mut current_profile = planner_profile.clone();
-        current_profile.gross_weight_t = Some(24.0);
-        let mut header = TripPackageHeader::new(trip, TripVersion::new(1).unwrap(), None).unwrap();
-        header.schema_version = SchemaVersion::new(1, 3);
-        let draft = PlannerTripExportDraft {
-            header,
-            working_route_id: WorkingRouteId::from_bytes([64; 16]).unwrap(),
-            working_route_revision: 1,
-            created_at_unix_ms: 1,
-            created_by: OperatorId::from_bytes([65; 16]).unwrap(),
-            ordered_point_ids: route.iter().map(|point| point.point_id).collect(),
-            planning_basis: None,
-            routing_profile: Some(planner_profile.clone()),
-            route_geometry: Some(TripRoadGeometry {
-                routing: TripRoutingIdentity {
-                    engine: "valhalla".to_owned(),
-                    engine_version: "3.9.2".to_owned(),
-                    map_dataset_id: "fixture".to_owned(),
-                    profile_fingerprint: planner_profile.profile_fingerprint(),
-                },
-                points: vec![
-                    TripRoadGeometryPoint {
-                        latitude_e7: 498_393_000,
-                        longitude_e7: 240_296_000,
-                    },
-                    TripRoadGeometryPoint {
-                        latitude_e7: 498_430_000,
-                        longitude_e7: 240_360_000,
-                    },
-                ],
-            }),
-        };
-
-        export_package(&package, &draft, &route)?;
-        let mut imported = TripFolder::import(&folder, &package)?;
-        assert_eq!(imported.routing_profile(), Some(&planner_profile));
-        assert!(imported.active_routing_profile().is_none());
-        assert!(imported.state().route_geometry.is_some());
-
-        imported.set_active_routing_profile(Some(current_profile.clone()))?;
-        assert_eq!(imported.routing_profile(), Some(&planner_profile));
-        assert_eq!(imported.active_routing_profile(), Some(&current_profile));
-        assert!(imported.state().route_geometry.is_none());
-        drop(imported);
-
-        let reopened = TripFolder::open(&folder, trip)?;
-        assert_eq!(reopened.routing_profile(), Some(&planner_profile));
-        assert_eq!(reopened.active_routing_profile(), Some(&current_profile));
-        assert!(reopened.state().route_geometry.is_none());
         Ok(())
     }
 
@@ -2344,7 +2126,6 @@ mod tests {
             created_by: OperatorId::from_bytes([51; 16]).unwrap(),
             ordered_point_ids: vec![pickup, unload],
             planning_basis: Some(basis.clone()),
-            routing_profile: None,
             route_geometry: None,
         };
 
@@ -2426,7 +2207,6 @@ mod tests {
                 cargos: Vec::new(),
                 route_estimate: None,
             }),
-            routing_profile: None,
             route_geometry: None,
         };
         let package = dir.path().join("second.zip");
@@ -2474,7 +2254,6 @@ mod tests {
             created_by: OperatorId::from_bytes([64; 16]).unwrap(),
             ordered_point_ids: vec![point],
             planning_basis: Some(basis.clone()),
-            routing_profile: None,
             route_geometry: None,
         };
 
@@ -2515,7 +2294,7 @@ mod tests {
 
         let geometry = TripRoadGeometry {
             routing: TripRoutingIdentity {
-                engine: "valhalla".to_owned(),
+                engine: "synthetic-test".to_owned(),
                 engine_version: "3.9.2".to_owned(),
                 map_dataset_id: "fixture".to_owned(),
                 profile_fingerprint: "profile".to_owned(),
@@ -2572,7 +2351,6 @@ mod tests {
                 vehicle_type: "synthetic truck".to_owned(),
                 cargos: Vec::new(),
             }),
-            routing_profile: None,
             route_geometry: None,
         };
         export_package(&package, &draft, &route)?;

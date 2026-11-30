@@ -10,7 +10,6 @@ publish = false
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 cargo-dispatch-contracts = { path = "../contracts" }
 cargo-dispatch-domain = { path = "../domain" }
-cargo-dispatch-geo = { path = "../geo" }
 cargo-dispatch-trip-files = { path = "../trip-files" }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }

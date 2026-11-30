@@ -63,40 +63,6 @@ pub struct GatewayStatus {
     pub total_sessions: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ConfigureRoutingInput {
-    pub base_url: String,
-    pub map_dataset_id: String,
-    pub connect_timeout_ms: u64,
-    pub request_timeout_ms: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct RoutingStatus {
-    pub base_url: String,
-    pub map_dataset_id: String,
-    pub connect_timeout_ms: u64,
-    pub request_timeout_ms: u64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RoutingAvailabilityState {
-    NotConfigured,
-    Ok,
-    Timeout,
-    EngineUnavailable,
-    DatasetMissing,
-    EngineError,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct RoutingProbeResult {
-    pub state: RoutingAvailabilityState,
-    pub engine_version: Option<String>,
-    pub tileset_last_modified: Option<u64>,
-}
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ListenerMode {
@@ -119,7 +85,6 @@ pub struct SessionStatus {
     pub endpoint_label: Option<String>,
     pub vehicle_label: Option<String>,
     pub vehicle_type: Option<String>,
-    pub routing_profile: Option<DashboardVehicleRoutingProfile>,
     pub driver_url: Option<String>,
     pub public_driver_url: Option<String>,
 }
@@ -134,51 +99,10 @@ pub struct UpdateSessionMetadataInput {
     pub vehicle_type: Option<String>,
 }
 
-/// Range of `max_speed_kmh` accepted for a new routing calculation. The desktop
-/// backend enforces the same bounds through the geo contract.
-pub const MIN_ROUTING_MAX_SPEED_KMH: f64 = 10.0;
-pub const MAX_ROUTING_MAX_SPEED_KMH: f64 = 252.0;
-
-#[must_use]
-pub fn is_supported_max_speed_kmh(value: f64) -> bool {
-    (MIN_ROUTING_MAX_SPEED_KMH..=MAX_ROUTING_MAX_SPEED_KMH).contains(&value)
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RoutingTollPreference {
-    Allow,
-    PreferAvoid,
-    Avoid,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DashboardVehicleRoutingProfile {
-    pub height_m: Option<f64>,
-    pub width_m: Option<f64>,
-    pub length_m: Option<f64>,
-    pub gross_weight_t: Option<f64>,
-    pub axle_load_t: Option<f64>,
-    pub axle_count: Option<u8>,
-    pub hazmat: bool,
-    pub hgv: bool,
-    pub exclude_unpaved: bool,
-    pub prefer_truck_routes: bool,
-    pub toll_preference: RoutingTollPreference,
-    pub max_speed_kmh: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct UpdateRoutingContextInput {
-    pub token: String,
-    pub profile: Option<DashboardVehicleRoutingProfile>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ControlUiStatus {
     pub listener: Option<ListenerStatus>,
     pub gateway: Option<GatewayStatus>,
-    pub routing: Option<RoutingStatus>,
     pub sessions: Vec<SessionStatus>,
 }
 
@@ -316,7 +240,6 @@ pub struct DashboardActualContext {
     pub endpoint_label: Option<String>,
     pub vehicle_label: Option<String>,
     pub vehicle_type: Option<String>,
-    pub routing_profile: Option<DashboardVehicleRoutingProfile>,
 }
 
 /// Distance and driving time the dispatcher entered for this trip.
@@ -564,7 +487,6 @@ mod tests {
             endpoint_label: None,
             vehicle_label: None,
             vehicle_type: None,
-            routing_profile: None,
             driver_url: None,
             public_driver_url: None,
         }
@@ -574,7 +496,6 @@ mod tests {
         ControlUiStatus {
             listener: None,
             gateway: None,
-            routing: None,
             sessions,
         }
     }

@@ -41,7 +41,6 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 **Planner**
 - archivo de pedidos (JSON, para personas e IA) o entrada manual; hasta tres variantes de ruta según la capacidad, elección y paso al viaje; lo escrito se conserva.
 - borrador de ruta: añadir, quitar y reordenar puntos por coordenadas; el borrador sobrevive a un reinicio;
-- vista previa de la ruta y línea de carretera mediante su servidor Valhalla con parámetros del vehículo introducidos expresamente (lo desconocido no se inventa);
 - exportación del paquete de viaje (ZIP, esquema 1.5) con la carga, la base de planificación, la distancia y el tiempo; nunca se sobrescribe un archivo existente;
 - tipo de vehículo elegido de una lista que recuerda la última elección; capacidad comprobada por peso, palés y volumen;
 - punto pegado desde Google Maps (enlace, dirección o coordenadas); la ruta se abre en Google Maps y GraphHopper; kilómetros y tiempo se pueden introducir a mano.
@@ -63,7 +62,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 
 ## Mapas y rutas
 
-El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. La línea de carretera requiere un servidor Valhalla propio; sin él el viaje funciona, solo falta la línea. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
+El mapa de Control, Planner, el navegador y Android es [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); en iPhone y iPad es Apple MapKit. El proveedor de mapas ve la dirección IP del dispositivo y la zona mostrada. El programa no dibuja por sí mismo la línea de carretera; el viaje funciona sin ella. Los botones de servicios externos de Planner solo les envían las coordenadas al pulsarlos; un enlace corto de Google Maps se abre en Google para conocer el punto.
 
 ## Idiomas
 

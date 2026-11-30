@@ -41,7 +41,6 @@ Control is the only source of truth for an active trip. It serves the page, rout
 **Planner**
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.
 - route draft: add, remove and reorder points by coordinates; the draft survives a restart;
-- route preview and road line from your Valhalla server with explicitly entered vehicle parameters (unknown values are not invented);
 - export of a trip package (ZIP, schema 1.5) with cargo, planning basis, distance and time; an existing file is never overwritten;
 - vehicle type chosen from a list that remembers the last choice; capacity checked by weight, pallets and volume;
 - a point pasted from Google Maps (link, address or coordinates); the route opens in Google Maps and GraphHopper; kilometres and time can be entered by hand.
@@ -63,7 +62,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 
 ## Maps and routes
 
-The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The road line needs your own Valhalla server; without it the trip works, only the line is missing. Planner buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
+The map in Control, Planner, the browser and Android is [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); on iPhone and iPad it is Apple MapKit. The map provider sees the device's IP address and the area shown. The program does not draw a road line itself; the trip works without it. Planner buttons for other services send them the route coordinates only when pressed; a short Google Maps link is opened at Google to learn the point.
 
 ## Languages
 

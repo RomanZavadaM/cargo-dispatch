@@ -188,7 +188,7 @@ pub(crate) fn RouteCheckPanel(
             {move || {
                 (!address.get().is_empty())
                     .then(|| view! {
-                        <div class="routing-grid">
+                        <div class="form-grid">
                             <label>
                                 {say(K::OpenedAddress)}
                                 <input readonly=true prop:value=move || address.get() />
@@ -196,7 +196,7 @@ pub(crate) fn RouteCheckPanel(
                         </div>
                     })
             }}
-            <div class="routing-grid">
+            <div class="form-grid">
                 {figure_field(DISTANCE, locale, route, figures)}
                 {figure_field(DRIVE_TIME, locale, route, figures)}
             </div>

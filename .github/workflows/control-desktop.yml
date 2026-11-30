@@ -108,7 +108,6 @@ jobs:
       - name: Test desktop service
         run: cargo test --locked -p cargo-dispatch-control-desktop --all-targets
 
-
   windows-artifact:
     name: Windows loopback manual test artifact
     runs-on: windows-latest
@@ -156,9 +155,8 @@ jobs:
           7. Check route reorder in both directions, two browser clients, and refresh/reconnect.
           8. Check the real OpenStreetMap view in both Control and Driver Browser: pan/zoom/fit,
              route-point markers and the latest accepted driver position.
-          9. Configure Valhalla in Control, run the availability check, reorder open points,
-             and verify the derived road geometry updates. If routing is disabled/unavailable,
-             the new point order must still persist and geometry may be absent.
+          9. In Control change an open point, add a point and reorder the open points;
+             the changes must persist after reopening the trip.
 
           This is a CI test artifact, not a release.
           "@ | Set-Content -Encoding UTF8 LOCAL_BROWSER_TEST.txt

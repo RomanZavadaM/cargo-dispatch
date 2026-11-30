@@ -4,17 +4,14 @@ pub mod proposals;
 
 use cargo_dispatch_contracts::{
     ContractError, ReplanRequest, TripGeometryContractError, TripPackageHeader, TripPlanningBasis,
-    TripRoadGeometry, TripRoadGeometryPoint, TripRoutingIdentity, TripVersion,
-    validate_trip_road_geometry,
+    TripRoadGeometry, TripVersion, validate_trip_road_geometry,
 };
 use cargo_dispatch_domain::{
     AvailabilityState, CalculationId, CallTaskId, CandidateId, CargoId, CargoSummary, LoadRequest,
     NegotiatedTermsId, OperatorId, PlanningAssignment, PointId, RequestId, RequestRevision,
     ReservationId, TripId, WorkingRouteId,
 };
-use cargo_dispatch_geo::{
-    GeoPoint, NormalizedStatus, RouteRequest, RouteResult, VehicleRoutingProfile,
-};
+use cargo_dispatch_geo::GeoPoint;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -858,66 +855,17 @@ pub struct PlannerTripExportDraft {
     pub created_by: OperatorId,
     pub ordered_point_ids: Vec<PointId>,
     pub planning_basis: Option<TripPlanningBasis>,
-    pub routing_profile: Option<VehicleRoutingProfile>,
     pub route_geometry: Option<TripRoadGeometry>,
 }
 
 impl PlannerTripExportDraft {
-    pub fn with_routing_profile(
-        mut self,
-        profile: VehicleRoutingProfile,
-    ) -> Result<Self, PlannerExportError> {
-        profile
-            .validate()
-            .map_err(|_| PlannerExportError::InvalidRoutingProfile)?;
-        if self.route_geometry.as_ref().is_some_and(|geometry| {
-            geometry.routing.profile_fingerprint != profile.profile_fingerprint()
-        }) {
-            return Err(PlannerExportError::RoutingProfileMismatch);
-        }
-        self.routing_profile = Some(profile);
-        Ok(self)
-    }
-
     pub fn with_route_geometry(
         mut self,
         geometry: TripRoadGeometry,
     ) -> Result<Self, PlannerExportError> {
         validate_trip_road_geometry(&geometry).map_err(PlannerExportError::InvalidGeometry)?;
-        if self.routing_profile.as_ref().is_some_and(|profile| {
-            geometry.routing.profile_fingerprint != profile.profile_fingerprint()
-        }) {
-            return Err(PlannerExportError::RoutingProfileMismatch);
-        }
         self.route_geometry = Some(geometry);
         Ok(self)
-    }
-
-    pub fn with_route_result_geometry(
-        self,
-        result: &RouteResult,
-    ) -> Result<Self, PlannerExportError> {
-        if result.status != NormalizedStatus::Ok || result.geometry.len() < 2 {
-            return Err(PlannerExportError::RouteGeometryUnavailable);
-        }
-
-        let geometry = TripRoadGeometry {
-            routing: TripRoutingIdentity {
-                engine: result.identity.engine().to_owned(),
-                engine_version: result.identity.engine_version().to_owned(),
-                map_dataset_id: result.identity.map_dataset_id().to_owned(),
-                profile_fingerprint: result.identity.profile_fingerprint().to_owned(),
-            },
-            points: result
-                .geometry
-                .iter()
-                .map(|point| TripRoadGeometryPoint {
-                    latitude_e7: (point.lat() * 10_000_000.0).round() as i32,
-                    longitude_e7: (point.lon() * 10_000_000.0).round() as i32,
-                })
-                .collect(),
-        };
-        self.with_route_geometry(geometry)
     }
 }
 
@@ -927,9 +875,6 @@ pub enum PlannerExportError {
     DuplicatePoint(PointId),
     Contract(ContractError),
     InvalidGeometry(TripGeometryContractError),
-    InvalidRoutingProfile,
-    RoutingProfileMismatch,
-    RouteGeometryUnavailable,
 }
 
 pub fn build_trip_export_draft(
@@ -963,7 +908,6 @@ pub fn build_trip_export_draft(
         created_by,
         ordered_point_ids: route.points.iter().map(|point| point.point_id).collect(),
         planning_basis: Some(planning_basis),
-        routing_profile: None,
         route_geometry: None,
     })
 }
@@ -1925,24 +1869,10 @@ impl RequestRepository for InMemoryRequestRepository {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GeoRouterError {
-    Unavailable,
-    Rejected,
-}
-
-pub trait GeoRouter {
-    fn route(&self, request: &RouteRequest) -> Result<RouteResult, GeoRouterError>;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlannerError {
     DuplicateRequest,
     RequestNotFound,
     StaleRequestRevision,
-    MissingConfirmedCoordinates,
-    InvalidGeoProfile,
-    GeoRouterUnavailable,
-    GeoRouterRejected,
 }
 
 pub struct PlannerService<R> {
@@ -2021,38 +1951,6 @@ impl<R: RequestRepository> PlannerService<R> {
             })
             .collect()
     }
-
-    pub fn build_route_request(
-        &self,
-        request_id: RequestId,
-        profile: VehicleRoutingProfile,
-    ) -> Result<RouteRequest, PlannerError> {
-        let item = self
-            .repository
-            .get(request_id)
-            .ok_or(PlannerError::RequestNotFound)?;
-        let from = item
-            .pickup_coordinates
-            .ok_or(PlannerError::MissingConfirmedCoordinates)?;
-        let to = item
-            .delivery_coordinates
-            .ok_or(PlannerError::MissingConfirmedCoordinates)?;
-
-        RouteRequest::new(vec![from, to], profile).map_err(|_| PlannerError::InvalidGeoProfile)
-    }
-
-    pub fn preview_route<G: GeoRouter>(
-        &self,
-        request_id: RequestId,
-        profile: VehicleRoutingProfile,
-        router: &G,
-    ) -> Result<RouteResult, PlannerError> {
-        let request = self.build_route_request(request_id, profile)?;
-        router.route(&request).map_err(|error| match error {
-            GeoRouterError::Unavailable => PlannerError::GeoRouterUnavailable,
-            GeoRouterError::Rejected => PlannerError::GeoRouterRejected,
-        })
-    }
 }
 
 #[cfg(test)]
@@ -2083,7 +1981,6 @@ mod tests {
     use cargo_dispatch_domain::{
         CargoSummary, Place, PlanningAssignment, RequestRevision, SourceKind, SourceMetadata,
     };
-    use cargo_dispatch_geo::{NormalizedStatus, RoutingIdentity, TollPreference};
 
     fn request_id(byte: u8) -> RequestId {
         RequestId::from_bytes([byte; 16]).expect("fixture id")
@@ -2172,23 +2069,6 @@ mod tests {
         }
     }
 
-    fn profile() -> VehicleRoutingProfile {
-        VehicleRoutingProfile {
-            height_m: Some(3.2),
-            width_m: Some(2.45),
-            length_m: Some(7.5),
-            gross_weight_t: Some(7.5),
-            axle_load_t: Some(4.0),
-            axle_count: Some(2),
-            hazmat: false,
-            hgv: true,
-            exclude_unpaved: true,
-            prefer_truck_routes: true,
-            toll_preference: TollPreference::Allow,
-            max_speed_kmh: None,
-        }
-    }
-
     #[derive(Debug, Default)]
     struct UnavailableTripExportStore;
 
@@ -2205,28 +2085,6 @@ mod tests {
             _trip_id: TripId,
         ) -> Result<Vec<PlannerTripExportRecord>, PlannerTripExportHistoryError> {
             Err(PlannerTripExportHistoryError::StorageUnavailable)
-        }
-    }
-
-    struct FakeRouter;
-
-    impl GeoRouter for FakeRouter {
-        fn route(&self, request: &RouteRequest) -> Result<RouteResult, GeoRouterError> {
-            Ok(RouteResult {
-                status: NormalizedStatus::Ok,
-                identity: RoutingIdentity::new(
-                    "fake-router",
-                    "1",
-                    "fake-dataset-v1",
-                    format!("{:?}", request.profile()),
-                )
-                .expect("identity"),
-                distance_m: Some(1_020_000.0),
-                duration_s: Some(43_200.0),
-                geometry: request.points().to_vec(),
-                snapped_points: request.points().to_vec(),
-                warnings: request.profile().warnings(),
-            })
         }
     }
 
@@ -2344,7 +2202,7 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_request_is_rejected_before_expensive_routing() {
+    fn unavailable_request_is_rejected() {
         let item = request(
             request_id(10),
             "Kyiv",
@@ -3759,49 +3617,6 @@ mod tests {
     }
 
     #[test]
-    fn verified_route_result_becomes_auditable_trip_geometry() {
-        let mut route = manual_working_route(working_route_id(28), &[point_id(68), point_id(69)])
-            .expect("route");
-        route.state = WorkingRouteState::Ready;
-        let draft = build_trip_export_draft(
-            &route,
-            trip_id(8),
-            TripVersion::new(1).expect("trip version"),
-            None,
-            1,
-            operator_id(17),
-            planning_basis(),
-        )
-        .expect("export");
-
-        let result = RouteResult {
-            status: NormalizedStatus::Ok,
-            identity: cargo_dispatch_geo::RoutingIdentity::new(
-                "valhalla",
-                "3.9.2",
-                "dataset-a",
-                "profile-a",
-            )
-            .expect("identity"),
-            distance_m: Some(1000.0),
-            duration_s: Some(120.0),
-            geometry: vec![
-                GeoPoint::new(49.8393, 24.0296).expect("point"),
-                GeoPoint::new(49.8430, 24.0360).expect("point"),
-            ],
-            snapped_points: Vec::new(),
-            warnings: Vec::new(),
-        };
-
-        let draft = draft.with_route_result_geometry(&result).expect("geometry");
-        let geometry = draft.route_geometry.expect("road geometry");
-        assert_eq!(geometry.routing.engine, "valhalla");
-        assert_eq!(geometry.routing.map_dataset_id, "dataset-a");
-        assert_eq!(geometry.points[0].latitude_e7, 498_393_000);
-        assert_eq!(geometry.points[1].longitude_e7, 240_360_000);
-    }
-
-    #[test]
     fn trip_export_version_is_separate_from_working_route_revision() {
         let mut route = manual_working_route(working_route_id(22), &[point_id(54), point_id(55)])
             .expect("route");
@@ -4354,47 +4169,5 @@ mod tests {
         assert_eq!(pool[0].request.revision.get(), 1);
         assert_eq!(pool[0].request.availability, AvailabilityState::Active);
         assert_eq!(pool[0].request.destination.locality, "Berlin");
-    }
-
-    #[test]
-    fn route_preview_uses_confirmed_coordinates_and_geo_port() {
-        let id = request_id(4);
-        let mut service = PlannerService::new(InMemoryRequestRepository::default());
-        service
-            .add_request(request(
-                id,
-                "Lviv",
-                "Nuremberg",
-                AvailabilityState::Active,
-                true,
-            ))
-            .expect("request");
-
-        let result = service
-            .preview_route(id, profile(), &FakeRouter)
-            .expect("fake route");
-        assert_eq!(result.status, NormalizedStatus::Ok);
-        assert_eq!(result.identity.map_dataset_id(), "fake-dataset-v1");
-        assert_eq!(result.distance_m, Some(1_020_000.0));
-    }
-
-    #[test]
-    fn route_preview_refuses_request_without_confirmed_coordinates() {
-        let id = request_id(5);
-        let mut service = PlannerService::new(InMemoryRequestRepository::default());
-        service
-            .add_request(request(
-                id,
-                "Lviv",
-                "Nuremberg",
-                AvailabilityState::Active,
-                false,
-            ))
-            .expect("request");
-
-        assert_eq!(
-            service.preview_route(id, profile(), &FakeRouter),
-            Err(PlannerError::MissingConfirmedCoordinates)
-        );
     }
 }

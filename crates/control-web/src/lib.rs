@@ -12,14 +12,9 @@ use axum::{
     routing::{get, post},
 };
 use cargo_dispatch_contracts::{
-    TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoadGeometry,
-    TripRoadGeometryPoint, TripRoutePoint, TripRoutingIdentity,
+    TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoutePoint,
 };
 use cargo_dispatch_domain::{DocumentId, PointId};
-use cargo_dispatch_geo::{
-    GeoPoint, NormalizedStatus, RouteRequest, VehicleRoutingProfile,
-    valhalla_http::{ValhallaHttpClient, ValhallaHttpError, ValhallaRuntimeConfig},
-};
 use cargo_dispatch_trip_files::{
     ActiveTripSessionMetadata, DispatchFigures, DocumentDirection, DocumentStoreDraft,
     DriverLocationSample, StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
@@ -1364,37 +1359,9 @@ pub struct ControlServerInfo {
 
 type SharedTrip = Arc<Mutex<TripFolder>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LiveRerouteStatus {
-    Updated,
-    RoutingNotConfigured,
-    RoutingProfileMissing,
-    NavigationMissing(PointId),
-    NotEnoughPoints,
-    RouteStatus(NormalizedStatus),
-    StaleTripState,
-    StaleRoutingContext,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct LiveRerouteOutcome {
-    pub snapshot: DriverTripSnapshot,
-    pub status: LiveRerouteStatus,
-}
-
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ControlBrowserState {
     sessions: Arc<RwLock<BTreeMap<String, SharedTrip>>>,
-    valhalla: Arc<RwLock<Option<ValhallaHttpClient>>>,
-}
-
-impl Default for ControlBrowserState {
-    fn default() -> Self {
-        Self {
-            sessions: Arc::new(RwLock::new(BTreeMap::new())),
-            valhalla: Arc::new(RwLock::new(None)),
-        }
-    }
 }
 
 /// A point as the dispatcher saves it.
@@ -1410,54 +1377,6 @@ impl ControlBrowserState {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn configure_valhalla(
-        &self,
-        config: ValhallaRuntimeConfig,
-    ) -> Result<(), ValhallaHttpError> {
-        let client = ValhallaHttpClient::new(config)?;
-        let mut configured = self
-            .valhalla
-            .write()
-            .map_err(|_| ValhallaHttpError::InvalidConfig("Valhalla runtime state unavailable"))?;
-        *configured = Some(client);
-        Ok(())
-    }
-
-    pub fn clear_valhalla(&self) -> io::Result<()> {
-        let mut configured = self
-            .valhalla
-            .write()
-            .map_err(|_| io::Error::other("Valhalla runtime state unavailable"))?;
-        *configured = None;
-        Ok(())
-    }
-
-    fn valhalla_client(&self) -> io::Result<Option<ValhallaHttpClient>> {
-        self.valhalla
-            .read()
-            .map(|configured| configured.clone())
-            .map_err(|_| io::Error::other("Valhalla runtime state unavailable"))
-    }
-
-    pub fn valhalla_config(&self) -> io::Result<Option<ValhallaRuntimeConfig>> {
-        Ok(self
-            .valhalla_client()?
-            .map(|client| client.config().clone()))
-    }
-
-    pub async fn valhalla_availability(
-        &self,
-    ) -> io::Result<Option<cargo_dispatch_geo::valhalla_http::ValhallaAvailability>> {
-        let Some(client) = self.valhalla_client()? else {
-            return Ok(None);
-        };
-        client
-            .availability()
-            .await
-            .map(Some)
-            .map_err(|error| io::Error::other(error.to_string()))
     }
 
     pub fn register_trip(
@@ -1615,29 +1534,6 @@ impl ControlBrowserState {
         trip.set_session_metadata(metadata)
     }
 
-    pub fn session_active_routing_profile(
-        &self,
-        token: &str,
-    ) -> io::Result<Option<VehicleRoutingProfile>> {
-        let trip = self.shared_trip(token)?;
-        let trip = trip
-            .lock()
-            .map_err(|_| io::Error::other("trip state unavailable"))?;
-        Ok(trip.active_routing_profile().cloned())
-    }
-
-    pub fn set_session_active_routing_profile(
-        &self,
-        token: &str,
-        profile: Option<VehicleRoutingProfile>,
-    ) -> io::Result<()> {
-        let trip = self.shared_trip(token)?;
-        let mut trip = trip
-            .lock()
-            .map_err(|_| io::Error::other("trip state unavailable"))?;
-        trip.set_active_routing_profile(profile)
-    }
-
     pub fn reorder_session_route(
         &self,
         token: &str,
@@ -1657,191 +1553,6 @@ impl ControlBrowserState {
         }
         trip.driver_order(&shown, order)?;
         Ok(snapshot(&trip))
-    }
-
-    pub async fn reorder_session_route_live(
-        &self,
-        token: &str,
-        based_on_revision: u64,
-        order: &[PointId],
-    ) -> io::Result<LiveRerouteOutcome> {
-        let trip = self.shared_trip(token)?;
-        let (displayed, request, profile_fingerprint) = {
-            let mut trip = trip
-                .lock()
-                .map_err(|_| io::Error::other("trip state unavailable"))?;
-            let shown = trip.state();
-            if shown.local_route_revision != based_on_revision {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "stale route revision",
-                ));
-            }
-            trip.driver_order(&shown, order)?;
-            let displayed = trip.state();
-
-            let Some(profile) = trip.active_routing_profile().cloned() else {
-                return Ok(LiveRerouteOutcome {
-                    snapshot: snapshot(&trip),
-                    status: LiveRerouteStatus::RoutingProfileMissing,
-                });
-            };
-            let profile_fingerprint = profile.profile_fingerprint();
-
-            let mut points = Vec::new();
-            if let Some(location) = trip.latest_location() {
-                points.push(
-                    GeoPoint::new(location.latitude(), location.longitude())
-                        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
-                );
-            }
-            for point in &displayed.route_points {
-                if displayed.completed_point_ids.contains(&point.point_id) {
-                    continue;
-                }
-                let Some(navigation) = &point.navigation else {
-                    return Ok(LiveRerouteOutcome {
-                        snapshot: snapshot(&trip),
-                        status: LiveRerouteStatus::NavigationMissing(point.point_id),
-                    });
-                };
-                let geo = GeoPoint::new(navigation.latitude(), navigation.longitude())
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-                if points.last().copied() != Some(geo) {
-                    points.push(geo);
-                }
-            }
-            if points.len() < 2 {
-                return Ok(LiveRerouteOutcome {
-                    snapshot: snapshot(&trip),
-                    status: LiveRerouteStatus::NotEnoughPoints,
-                });
-            }
-            // The reorder above is already durable. A stored profile the engine
-            // cannot honour is a routing status, not a failed reorder.
-            let Ok(request) = RouteRequest::new(points, profile) else {
-                return Ok(LiveRerouteOutcome {
-                    snapshot: snapshot(&trip),
-                    status: LiveRerouteStatus::RouteStatus(NormalizedStatus::InvalidProfile),
-                });
-            };
-            (displayed, request, profile_fingerprint)
-        };
-
-        let Some(client) = self.valhalla_client()? else {
-            return Ok(LiveRerouteOutcome {
-                snapshot: self.session_snapshot(token)?,
-                status: LiveRerouteStatus::RoutingNotConfigured,
-            });
-        };
-
-        let result = match client.route(&request).await {
-            Ok(result) => result,
-            Err(ValhallaHttpError::Unavailable(status)) => {
-                return Ok(LiveRerouteOutcome {
-                    snapshot: self.session_snapshot(token)?,
-                    status: LiveRerouteStatus::RouteStatus(status),
-                });
-            }
-            Err(_) => {
-                return Ok(LiveRerouteOutcome {
-                    snapshot: self.session_snapshot(token)?,
-                    status: LiveRerouteStatus::RouteStatus(NormalizedStatus::EngineError),
-                });
-            }
-        };
-
-        if result.status != NormalizedStatus::Ok || result.geometry.len() < 2 {
-            let status = if result.status == NormalizedStatus::Ok {
-                NormalizedStatus::EngineError
-            } else {
-                result.status
-            };
-            return Ok(LiveRerouteOutcome {
-                snapshot: self.session_snapshot(token)?,
-                status: LiveRerouteStatus::RouteStatus(status),
-            });
-        }
-
-        let geometry = TripRoadGeometry {
-            routing: TripRoutingIdentity {
-                engine: result.identity.engine().to_owned(),
-                engine_version: result.identity.engine_version().to_owned(),
-                map_dataset_id: result.identity.map_dataset_id().to_owned(),
-                profile_fingerprint: result.identity.profile_fingerprint().to_owned(),
-            },
-            points: result
-                .geometry
-                .iter()
-                .map(|point| TripRoadGeometryPoint {
-                    latitude_e7: (point.lat() * 10_000_000.0).round() as i32,
-                    longitude_e7: (point.lon() * 10_000_000.0).round() as i32,
-                })
-                .collect(),
-        };
-
-        let trip = self.shared_trip(token)?;
-        let mut trip = trip
-            .lock()
-            .map_err(|_| io::Error::other("trip state unavailable"))?;
-        if trip.state() != displayed {
-            return Ok(LiveRerouteOutcome {
-                snapshot: snapshot(&trip),
-                status: LiveRerouteStatus::StaleTripState,
-            });
-        }
-        if trip
-            .active_routing_profile()
-            .map(VehicleRoutingProfile::profile_fingerprint)
-            .as_deref()
-            != Some(profile_fingerprint.as_str())
-        {
-            return Ok(LiveRerouteOutcome {
-                snapshot: snapshot(&trip),
-                status: LiveRerouteStatus::StaleRoutingContext,
-            });
-        }
-        trip.set_route_geometry(&displayed, &geometry)?;
-        Ok(LiveRerouteOutcome {
-            snapshot: snapshot(&trip),
-            status: LiveRerouteStatus::Updated,
-        })
-    }
-    pub async fn recalculate_session_route_live(
-        &self,
-        token: &str,
-    ) -> io::Result<LiveRerouteOutcome> {
-        let (revision, order) = {
-            let trip = self.shared_trip(token)?;
-            let trip = trip
-                .lock()
-                .map_err(|_| io::Error::other("trip state unavailable"))?;
-            let state = trip.state();
-            let order = state
-                .route_points
-                .iter()
-                .filter(|point| !state.completed_point_ids.contains(&point.point_id))
-                .map(|point| point.point_id)
-                .collect::<Vec<_>>();
-            (state.local_route_revision, order)
-        };
-
-        match self
-            .reorder_session_route_live(token, revision, &order)
-            .await
-        {
-            Ok(outcome) => Ok(outcome),
-            Err(error)
-                if error.kind() == io::ErrorKind::InvalidData
-                    && error.to_string() == "stale route revision" =>
-            {
-                Ok(LiveRerouteOutcome {
-                    snapshot: self.session_snapshot(token)?,
-                    status: LiveRerouteStatus::StaleTripState,
-                })
-            }
-            Err(error) => Err(error),
-        }
     }
 
     pub fn store_operator_document(
@@ -2169,11 +1880,8 @@ async fn reorder_route(
         Ok(order) => order,
         Err(status) => return status.into_response(),
     };
-    match state
-        .reorder_session_route_live(&token, request.based_on_revision, &order)
-        .await
-    {
-        Ok(outcome) => Json(outcome.snapshot).into_response(),
+    match state.reorder_session_route(&token, request.based_on_revision, &order) {
+        Ok(snapshot) => Json(snapshot).into_response(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             (StatusCode::NOT_FOUND, "trip session not found").into_response()
         }
@@ -2785,32 +2493,10 @@ mod tests {
         TripVersion,
     };
     use cargo_dispatch_domain::{OperatorId, TripId, WorkingRouteId};
-    use cargo_dispatch_geo::{TollPreference, VehicleRoutingProfile};
     use cargo_dispatch_planner::PlannerTripExportDraft;
     use cargo_dispatch_trip_files::{DocumentStoreDraft, TripFolder, export_package};
-    use serde_json::Value;
     use std::{fs, net::Ipv6Addr, path::Path};
-    use tokio::{
-        io::{AsyncReadExt, AsyncWriteExt},
-        sync::Notify,
-    };
-
-    fn routing_profile() -> VehicleRoutingProfile {
-        VehicleRoutingProfile {
-            height_m: None,
-            width_m: Some(2.45),
-            length_m: Some(12.0),
-            gross_weight_t: Some(18.0),
-            axle_load_t: None,
-            axle_count: Some(2),
-            hazmat: false,
-            hgv: true,
-            exclude_unpaved: true,
-            prefer_truck_routes: true,
-            toll_preference: TollPreference::Allow,
-            max_speed_kmh: None,
-        }
-    }
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn create_trip(
         root: &Path,
@@ -2848,68 +2534,11 @@ mod tests {
                 vehicle_type: "synthetic truck".to_owned(),
                 cargos: Vec::new(),
             }),
-            routing_profile: Some(routing_profile()),
             route_geometry: None,
         };
         export_package(&package, &draft, &route)?;
         let folder = TripFolder::import(&folder, &package)?;
         Ok((trip_id, route, folder))
-    }
-
-    #[derive(Clone)]
-    struct MockValhalla {
-        requests: Arc<Mutex<Vec<Value>>>,
-        block_route: bool,
-        route_started: Arc<Notify>,
-        route_release: Arc<Notify>,
-    }
-
-    async fn mock_valhalla_status() -> Json<Value> {
-        Json(serde_json::json!({
-            "version": "3.9.2",
-            "tileset_last_modified": 1_795_550_000_u64
-        }))
-    }
-
-    async fn mock_valhalla_route(
-        State(mock): State<MockValhalla>,
-        Json(payload): Json<Value>,
-    ) -> Json<Value> {
-        mock.requests.lock().expect("request log").push(payload);
-        if mock.block_route {
-            mock.route_started.notify_one();
-            mock.route_release.notified().await;
-        }
-        Json(serde_json::json!({
-            "trip": {
-                "summary": {"length": 2.75, "time": 240.0},
-                "legs": [
-                    {"shape": "gk}`~A_ysyl@gfF_oK"},
-                    {"shape": "orda~A_i`zl@wvInnT"}
-                ]
-            }
-        }))
-    }
-
-    async fn spawn_mock_valhalla(
-        block_route: bool,
-    ) -> io::Result<(String, MockValhalla, JoinHandle<()>)> {
-        let mock = MockValhalla {
-            requests: Arc::new(Mutex::new(Vec::new())),
-            block_route,
-            route_started: Arc::new(Notify::new()),
-            route_release: Arc::new(Notify::new()),
-        };
-        let app = Router::new()
-            .route("/status", get(mock_valhalla_status))
-            .route("/route", post(mock_valhalla_route))
-            .with_state(mock.clone());
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
-        let address = listener.local_addr()?;
-        let task = tokio::spawn(async move {
-            axum::serve(listener, app).await.expect("mock Valhalla");
-        });
-        Ok((format!("http://{address}/"), mock, task))
     }
 
     fn response_parts(response: Vec<u8>) -> io::Result<(u16, String, Vec<u8>)> {
@@ -2988,276 +2617,6 @@ mod tests {
         for found in local_lan_addresses() {
             assert!(is_private_lan_ip(IpAddr::V4(found)));
         }
-    }
-
-    #[tokio::test]
-    async fn live_reorder_uses_new_point_order_and_persists_geometry() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let folder_path = tmp.path().join("reroute-trip");
-        let (trip_id, route, folder) = create_trip(tmp.path(), "reroute-trip", 60, 70)?;
-        let state = ControlBrowserState::new();
-        state
-            .register_trip("reroute-trip-token-0001", folder)
-            .expect("register trip");
-        state.set_session_active_routing_profile(
-            "reroute-trip-token-0001",
-            Some(routing_profile()),
-        )?;
-
-        let (base_url, mock, server) = spawn_mock_valhalla(false).await?;
-        state
-            .configure_valhalla(
-                ValhallaRuntimeConfig::new(
-                    &base_url,
-                    "fixture-europe-2026-11",
-                    std::time::Duration::from_millis(250),
-                    std::time::Duration::from_secs(2),
-                )
-                .expect("Valhalla config"),
-            )
-            .expect("configure Valhalla");
-
-        let outcome = state
-            .reorder_session_route_live(
-                "reroute-trip-token-0001",
-                0,
-                &[route[2].point_id, route[0].point_id, route[1].point_id],
-            )
-            .await?;
-        assert_eq!(outcome.status, LiveRerouteStatus::Updated);
-        assert_eq!(outcome.snapshot.local_route_revision, 1);
-        let geometry = outcome
-            .snapshot
-            .road_geometry
-            .as_ref()
-            .expect("live geometry");
-        assert_eq!(geometry.routing.engine, "valhalla");
-        assert_eq!(geometry.routing.map_dataset_id, "fixture-europe-2026-11");
-        assert!(geometry.points.len() >= 2);
-
-        let requests = mock.requests.lock().expect("request log");
-        assert_eq!(requests.len(), 1);
-        let locations = requests[0]["locations"].as_array().expect("locations");
-        assert_eq!(locations.len(), 3);
-        assert_eq!(locations[0]["lat"], serde_json::json!(49.8395));
-        assert_eq!(locations[0]["lon"], serde_json::json!(24.0298));
-        let truck = &requests[0]["costing_options"]["truck"];
-        assert!(truck.get("height").is_none());
-        assert_eq!(truck["width"], serde_json::json!(2.45));
-        drop(requests);
-
-        let recovered = TripFolder::open(&folder_path, trip_id)?;
-        assert!(recovered.state().route_geometry.is_some());
-        assert_eq!(recovered.state().local_route_revision, 1);
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn stored_unsupported_max_speed_keeps_reorder_and_never_reaches_valhalla()
-    -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let (_trip_id, route, folder) = create_trip(tmp.path(), "speed-trip", 96, 100)?;
-        let state = ControlBrowserState::new();
-        let token = "unsupported-speed-token-0001";
-        state.register_trip(token, folder).expect("register trip");
-
-        let mut profile = routing_profile();
-        profile.max_speed_kmh = Some(300.0);
-        state.set_session_active_routing_profile(token, Some(profile))?;
-
-        let (base_url, mock, server) = spawn_mock_valhalla(false).await?;
-        state
-            .configure_valhalla(
-                ValhallaRuntimeConfig::new(
-                    &base_url,
-                    "fixture-europe-2026-11",
-                    std::time::Duration::from_millis(250),
-                    std::time::Duration::from_secs(2),
-                )
-                .expect("Valhalla config"),
-            )
-            .expect("configure Valhalla");
-
-        let order = [route[2].point_id, route[0].point_id, route[1].point_id];
-        let outcome = state.reorder_session_route_live(token, 0, &order).await?;
-        assert_eq!(
-            outcome.status,
-            LiveRerouteStatus::RouteStatus(NormalizedStatus::InvalidProfile)
-        );
-        assert_eq!(outcome.snapshot.local_route_revision, 1);
-        assert!(outcome.snapshot.road_geometry.is_none());
-        assert!(mock.requests.lock().expect("request log").is_empty());
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn routing_context_change_recalculates_same_order_without_revision_change()
-    -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let (trip_id, _route, folder) = create_trip(tmp.path(), "context-recalc-trip", 66, 76)?;
-        let state = ControlBrowserState::new();
-        let token = "context-recalc-token-0001";
-        state.register_trip(token, folder).expect("register trip");
-
-        let mut profile = routing_profile();
-        profile.gross_weight_t = Some(26.0);
-        state.set_session_active_routing_profile(token, Some(profile.clone()))?;
-
-        let (base_url, mock, server) = spawn_mock_valhalla(false).await?;
-        state
-            .configure_valhalla(
-                ValhallaRuntimeConfig::new(
-                    &base_url,
-                    "fixture-europe-2026-11",
-                    std::time::Duration::from_millis(250),
-                    std::time::Duration::from_secs(2),
-                )
-                .expect("Valhalla config"),
-            )
-            .expect("configure Valhalla");
-
-        let outcome = state.recalculate_session_route_live(token).await?;
-        assert_eq!(outcome.status, LiveRerouteStatus::Updated);
-        assert_eq!(outcome.snapshot.local_route_revision, 0);
-        let geometry = outcome
-            .snapshot
-            .road_geometry
-            .expect("recalculated geometry");
-        assert_eq!(
-            geometry.routing.profile_fingerprint,
-            profile.profile_fingerprint()
-        );
-
-        let requests = mock.requests.lock().expect("request log");
-        assert_eq!(requests.len(), 1);
-        assert_eq!(
-            requests[0]["costing_options"]["truck"]["weight"],
-            serde_json::json!(26.0)
-        );
-        drop(requests);
-
-        let recovered = TripFolder::open(&tmp.path().join("context-recalc-trip"), trip_id)?;
-        assert_eq!(recovered.state().local_route_revision, 0);
-        assert!(recovered.state().route_geometry.is_some());
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn delayed_reroute_cannot_overwrite_newer_control_order() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let folder_path = tmp.path().join("stale-reroute-trip");
-        let (trip_id, route, folder) = create_trip(tmp.path(), "stale-reroute-trip", 80, 90)?;
-        let state = ControlBrowserState::new();
-        let token = "stale-reroute-token-0001";
-        state.register_trip(token, folder).expect("register trip");
-        state.set_session_active_routing_profile(token, Some(routing_profile()))?;
-
-        let (base_url, mock, server) = spawn_mock_valhalla(true).await?;
-        state
-            .configure_valhalla(
-                ValhallaRuntimeConfig::new(
-                    &base_url,
-                    "fixture-europe-2026-11",
-                    std::time::Duration::from_millis(250),
-                    std::time::Duration::from_secs(2),
-                )
-                .expect("Valhalla config"),
-            )
-            .expect("configure Valhalla");
-
-        let running_state = state.clone();
-        let first_order = vec![route[2].point_id, route[0].point_id, route[1].point_id];
-        let running = tokio::spawn(async move {
-            running_state
-                .reorder_session_route_live(token, 0, &first_order)
-                .await
-        });
-
-        mock.route_started.notified().await;
-        let second = state.reorder_session_route(
-            token,
-            1,
-            &[route[0].point_id, route[1].point_id, route[2].point_id],
-        )?;
-        assert_eq!(second.local_route_revision, 2);
-        assert!(second.road_geometry.is_none());
-
-        mock.route_release.notify_one();
-        let first = running.await.expect("reroute task")?;
-        assert_eq!(first.status, LiveRerouteStatus::StaleTripState);
-        assert_eq!(first.snapshot.local_route_revision, 2);
-        assert!(first.snapshot.road_geometry.is_none());
-
-        let recovered = TripFolder::open(&folder_path, trip_id)?;
-        assert_eq!(recovered.state().local_route_revision, 2);
-        assert!(recovered.state().route_geometry.is_none());
-
-        server.abort();
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn delayed_reroute_cannot_overwrite_changed_routing_context() -> io::Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let folder_path = tmp.path().join("stale-context-trip");
-        let (trip_id, route, folder) = create_trip(tmp.path(), "stale-context-trip", 100, 110)?;
-        let state = ControlBrowserState::new();
-        let token = "stale-context-token-0001";
-        let initial_profile = routing_profile();
-        state.register_trip(token, folder).expect("register trip");
-        state.set_session_active_routing_profile(token, Some(initial_profile.clone()))?;
-
-        let (base_url, mock, server) = spawn_mock_valhalla(true).await?;
-        state
-            .configure_valhalla(
-                ValhallaRuntimeConfig::new(
-                    &base_url,
-                    "fixture-europe-2026-11",
-                    std::time::Duration::from_millis(250),
-                    std::time::Duration::from_secs(2),
-                )
-                .expect("Valhalla config"),
-            )
-            .expect("configure Valhalla");
-
-        let running_state = state.clone();
-        let order = vec![route[2].point_id, route[0].point_id, route[1].point_id];
-        let running = tokio::spawn(async move {
-            running_state
-                .reorder_session_route_live(token, 0, &order)
-                .await
-        });
-
-        mock.route_started.notified().await;
-        let mut changed_profile = initial_profile;
-        changed_profile.gross_weight_t = Some(26.0);
-        state.set_session_active_routing_profile(token, Some(changed_profile.clone()))?;
-        assert_eq!(
-            state.session_active_routing_profile(token)?,
-            Some(changed_profile)
-        );
-        assert!(state.session_snapshot(token)?.road_geometry.is_none());
-
-        mock.route_release.notify_one();
-        let outcome = running.await.expect("reroute task")?;
-        assert_eq!(outcome.status, LiveRerouteStatus::StaleRoutingContext);
-        assert!(outcome.snapshot.road_geometry.is_none());
-
-        let recovered = TripFolder::open(&folder_path, trip_id)?;
-        assert!(recovered.state().route_geometry.is_none());
-        assert_eq!(
-            recovered.active_routing_profile(),
-            state.session_active_routing_profile(token)?.as_ref()
-        );
-
-        server.abort();
-        Ok(())
     }
 
     #[test]

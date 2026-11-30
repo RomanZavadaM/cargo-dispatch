@@ -3,7 +3,7 @@
 use crate::input::bad_volume;
 use crate::{
     FiguresDraft, InputProblem, InputVehicle, Money, PlannerPackageCargoInput, PlannerRouteView,
-    PlannerRoutingConfigInput, PlannerRoutingProfileInput, PlanningInput,
+    PlanningInput,
 };
 use serde::{Deserialize, Serialize};
 
@@ -11,9 +11,6 @@ use serde::{Deserialize, Serialize};
 pub struct PlanningStateView {
     pub input: PlanningInput,
     pub problems: Vec<InputProblem>,
-    /// Remembered between starts so the operator does not type it again.
-    pub routing: Option<PlannerRoutingConfigInput>,
-    pub routing_profile: Option<PlannerRoutingProfileInput>,
     /// Cargo rows of the route chosen last.
     pub cargos: Vec<PlannerPackageCargoInput>,
     /// The trip package section as the operator left it; wins over `cargos`.
@@ -85,7 +82,6 @@ pub struct PackageDraft {
     pub cargos: Vec<CargoRowDraft>,
     /// Row numbers give cargo its identity in a package, so none is used twice.
     pub next_cargo_row: u64,
-    pub profile: ProfileDraft,
     /// Kilometres and time typed for the route.
     pub figures: FiguresDraft,
 }
@@ -101,24 +97,6 @@ pub struct CargoRowDraft {
     pub unload_point_id: String,
 }
 
-/// Vehicle parameters of the calculation as typed or chosen.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct ProfileDraft {
-    pub height_m: String,
-    pub width_m: String,
-    pub length_m: String,
-    pub gross_weight_t: String,
-    pub axle_load_t: String,
-    pub axle_count: String,
-    pub hazmat: String,
-    pub hgv: String,
-    pub exclude_unpaved: String,
-    pub prefer_truck_routes: String,
-    pub toll_preference: String,
-    pub max_speed_kmh: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UpdatePlanningInput {
     pub input: PlanningInput,
@@ -127,8 +105,6 @@ pub struct UpdatePlanningInput {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ProposeInput {
     pub order_ids: Vec<String>,
-    /// Vehicle parameters for the road calculation; without them there is none.
-    pub routing_profile: Option<PlannerRoutingProfileInput>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -161,26 +137,12 @@ pub enum PlanKind {
     Alternative,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum RoadState {
-    /// The road was calculated.
-    Ok,
-    /// No routing service or vehicle parameters.
-    NotRequested,
-    /// The routing service did not deliver a road.
-    Failed,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlanProposalView {
     pub kind: PlanKind,
     pub stops: Vec<PlanStopView>,
     pub straight_km: f64,
     pub empty_km: f64,
-    pub road_state: RoadState,
-    pub road_km: Option<f64>,
-    pub road_hours: Option<f64>,
     pub peak_weight_kg: u64,
     pub peak_pallets: u32,
     /// Zero when no volume is known.

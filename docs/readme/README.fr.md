@@ -41,7 +41,6 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
 - brouillon d'itinéraire : ajouter, retirer, réordonner des points par coordonnées ; le brouillon survit à un redémarrage ;
-- aperçu de l'itinéraire et tracé routier via votre serveur Valhalla avec des paramètres de véhicule saisis explicitement (les valeurs inconnues ne sont pas inventées) ;
 - export d'un paquet de trajet (ZIP, schéma 1.5) avec les marchandises, la base de planification, la distance et le temps ; un fichier existant n'est jamais écrasé ;
 - type de véhicule choisi dans une liste qui retient le dernier choix ; capacité vérifiée en masse, palettes et volume ;
 - point collé depuis Google Maps (lien, adresse ou coordonnées) ; l'itinéraire s'ouvre dans Google Maps et GraphHopper ; kilomètres et temps saisis à la main.
@@ -63,7 +62,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 
 ## Cartes et itinéraires
 
-La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le tracé routier nécessite votre propre serveur Valhalla ; sans lui le trajet fonctionne, seul le tracé manque. Les boutons de services tiers de Planner ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
+La carte de Control, Planner, du navigateur et d'Android est [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors) ; sur iPhone et iPad, c'est Apple MapKit. Le fournisseur de cartes voit l'adresse IP de l'appareil et la zone affichée. Le programme ne dessine pas lui-même le tracé routier ; le trajet fonctionne sans lui. Les boutons de services tiers de Planner ne leur envoient les coordonnées qu'au clic ; un lien court Google Maps est ouvert chez Google pour connaître le point.
 
 ## Langues
 

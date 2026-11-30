@@ -41,7 +41,6 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 **Planner**
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.
 - Routenentwurf: Punkte per Koordinaten hinzufügen, entfernen, umstellen; der Entwurf übersteht einen Neustart;
-- Routenvorschau und Straßenlinie über Ihren Valhalla-Server mit ausdrücklich eingegebenen Fahrzeugdaten (Unbekanntes wird nicht erfunden);
 - Export eines Tourpakets (ZIP, Schema 1.5) mit Ladung, Planungsgrundlage, Strecke und Zeit; eine vorhandene Datei wird nie überschrieben;
 - Fahrzeugtyp aus einer Liste, die die letzte Wahl behält; Kapazitätsprüfung nach Gewicht, Paletten und Volumen;
 - Punkt aus Google Maps einfügen (Link, Adresse oder Koordinaten); die Route öffnet in Google Maps und GraphHopper; Kilometer und Zeit lassen sich von Hand eintragen.
@@ -63,7 +62,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 
 ## Karten und Routen
 
-Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Die Straßenlinie benötigt einen eigenen Valhalla-Server; ohne ihn funktioniert die Tour, nur die Linie fehlt. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
+Die Karte in Control, Planner, Browser und Android ist [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors); auf iPhone und iPad ist es Apple MapKit. Der Kartenanbieter sieht die IP-Adresse des Geräts und den angezeigten Ausschnitt. Die Straßenlinie zeichnet das Programm nicht selbst; die Tour funktioniert ohne sie. Die Dienst-Schaltflächen in Planner übermitteln die Routenkoordinaten erst beim Klick; ein kurzer Google-Maps-Link wird bei Google geöffnet, um den Punkt zu erfahren.
 
 ## Sprachen
 

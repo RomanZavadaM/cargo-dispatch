@@ -106,7 +106,6 @@ fn main() -> io::Result<()> {
             vehicle_type: "synthetic truck".to_owned(),
             cargos: Vec::new(),
         }),
-        routing_profile: None,
         route_geometry: Some(TripRoadGeometry {
             routing: TripRoutingIdentity {
                 engine: "synthetic-test".to_owned(),
