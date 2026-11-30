@@ -12,7 +12,9 @@ use crate::orders::OrdersPanel;
 use crate::paste::paste_field;
 use crate::route_check::{RouteCheckPanel, package_figures};
 use cargo_dispatch_planner_ui_contracts::{
-    FiguresDraft, PlannerPackageCargoInput, PlannerPackageExportInput, PlannerPackageExportResult, PlannerPointInput, PlannerRouteView, PointActionInput, ReorderPointsInput, VehicleType, localize_problem,
+    FiguresDraft, PlannerPackageCargoInput, PlannerPackageExportInput, PlannerPackageExportResult,
+    PlannerPointInput, PlannerRouteView, PointActionInput, ReorderPointsInput, VehicleType,
+    localize_problem,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};

@@ -859,7 +859,6 @@ pub struct PlannerTripExportDraft {
 }
 
 impl PlannerTripExportDraft {
-
     pub fn with_route_geometry(
         mut self,
         geometry: TripRoadGeometry,
@@ -868,7 +867,6 @@ impl PlannerTripExportDraft {
         self.route_geometry = Some(geometry);
         Ok(self)
     }
-
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1953,7 +1951,6 @@ impl<R: RequestRepository> PlannerService<R> {
             })
             .collect()
     }
-
 }
 
 #[cfg(test)]
@@ -4173,5 +4170,4 @@ mod tests {
         assert_eq!(pool[0].request.availability, AvailabilityState::Active);
         assert_eq!(pool[0].request.destination.locality, "Berlin");
     }
-
 }

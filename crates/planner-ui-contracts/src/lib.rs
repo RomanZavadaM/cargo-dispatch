@@ -17,9 +17,8 @@ pub use input::{
 pub use places::{PastedPlace, PlaceInput, PlaceView, read_pasted_place};
 pub use planning::{
     AppliedPlanView, ApplyPlanInput, CargoRowDraft, PackageDraft, PlanKind, PlanProposalSetView,
-    PlanProposalView, PlanStopAction, PlanStopRef, PlanStopView, PlanningStateView,
-    ProposeInput, SkipReason, SkippedOrder, UpdatePlanningInput, VehicleType,
-    VehicleTypeName,
+    PlanProposalView, PlanStopAction, PlanStopRef, PlanStopView, PlanningStateView, ProposeInput,
+    SkipReason, SkippedOrder, UpdatePlanningInput, VehicleType, VehicleTypeName,
 };
 pub use problems::{ProblemKind, classify_problem, localize_problem};
 

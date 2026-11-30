@@ -752,7 +752,7 @@ impl DesktopControlService {
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
             .values()
             .map(|session| {
-                Ok(SessionStatus {                Ok(SessionStatus {
+                Ok(SessionStatus {
                     trip_id: session.trip_id.clone(),
                     token: session.token.clone(),
                     display_name: session_display_name(session),

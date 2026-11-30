@@ -15,7 +15,8 @@ use cargo_dispatch_planner::{
     manual_working_route,
 };
 use cargo_dispatch_planner_ui_contracts::{
-    PlannerPackageExportInput, PlannerPackageExportResult, PlannerPointInput, PlannerPointView, PlannerRouteView, PointActionInput, ReorderPointsInput,
+    PlannerPackageExportInput, PlannerPackageExportResult, PlannerPointInput, PlannerPointView,
+    PlannerRouteView, PointActionInput, ReorderPointsInput,
 };
 use cargo_dispatch_trip_files::export_package as write_trip_package;
 use serde::{Deserialize, Serialize};
