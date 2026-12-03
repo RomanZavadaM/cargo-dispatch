@@ -598,7 +598,9 @@ impl DesktopControlService {
         })
         .await
         .map_err(|error| format!("Не вдалося відкрити чи перенести вибрану папку: {error}"))?
-        .map_err(|error| format!("Не вдалося закрити рейс і відкрити архів, вибрану папку: {error}"))?;
+        .map_err(|error| {
+            format!("Не вдалося закрити рейс і відкрити архів, вибрану папку: {error}")
+        })?;
         self.sessions
             .lock()
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
@@ -2291,7 +2293,12 @@ mod tests {
         assert!(!folder.exists());
         let archived = PathBuf::from(&closed.folder);
         assert!(archived.starts_with(workspace.path().join("completed")));
-        assert!(archived.join("reports").join("execution_summary.json").is_file());
+        assert!(
+            archived
+                .join("reports")
+                .join("execution_summary.json")
+                .is_file()
+        );
         assert!(service.dashboard(token).is_err());
         assert!(service.close_trip(input()).await.is_err());
 

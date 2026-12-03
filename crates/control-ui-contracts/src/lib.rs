@@ -306,7 +306,7 @@ pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>
 }
 
 /// What closing a trip left behind.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClosedTrip {
     pub status: ControlUiStatus,
     /// Where the closed trip folder is now.
