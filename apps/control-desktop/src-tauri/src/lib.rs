@@ -18,6 +18,7 @@ use cargo_dispatch_control_ui_contracts::{
     SavePointInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
     UpdateSessionMetadataInput,
 };
+use cargo_dispatch_control_web::RouteAuthor;
 use cargo_dispatch_control_web::{
     ControlAccessMode, ControlBrowserState, DriverTripSnapshot, LoopbackControlServer,
     OperatorPoint, local_lan_addresses,
@@ -222,6 +223,7 @@ fn dashboard(
 
     Ok(TripDashboard {
         dispatch_figures: None,
+        order_changed_by: None,
         trip_id: snapshot.trip_id,
         trip_version: snapshot.trip_version,
         local_route_revision: snapshot.local_route_revision,
@@ -861,6 +863,14 @@ impl DesktopControlService {
             .session_dispatch_figures(token)
             .map_err(|error| format!("Не вдалося прочитати кілометри й час рейсу: {error}"))?;
         let mut view = dashboard(snapshot, planning_basis, actual_context)?;
+        view.order_changed_by = self
+            .browser
+            .session_order_author(token)
+            .map_err(|error| format!("Не вдалося прочитати рейс: {error}"))?
+            .map(|author| match author {
+                RouteAuthor::Driver => "driver".to_owned(),
+                RouteAuthor::Dispatcher => "dispatcher".to_owned(),
+            });
         view.dispatch_figures = figures.map(|figures| DashboardDispatchFigures {
             distance_m: figures.distance_m,
             drive_minutes: figures.drive_minutes,
@@ -885,7 +895,7 @@ impl DesktopControlService {
             .collect::<Result<Vec<_>, _>>()?;
         let snapshot = self
             .browser
-            .reorder_session_route(&input.token, input.based_on_revision, &order)
+            .reorder_session_route_by_operator(&input.token, input.based_on_revision, &order)
             .map_err(|error| format!("Control не прийняв нову черговість: {error}"))?;
         self.dashboard_from_snapshot(&input.token, snapshot)
     }
@@ -1515,6 +1525,21 @@ mod tests {
         assert!(link.starts_with(MapService::GraphHopper.address_start()));
         assert_eq!(link.matches("point=").count(), trip.points.len() + 1);
         assert!(link.contains("point=50.000000%2C30.000000&"));
+
+        assert_eq!(service.dashboard(token).expect("dashboard").order_changed_by, None);
+        let now = service.dashboard(token).expect("dashboard");
+        let mut order: Vec<_> = now.points.iter().map(|p| p.point_id.clone()).collect();
+        order.reverse();
+        let moved = service
+            .reorder_route(ReorderRouteInput {
+                token: token.to_owned(),
+                based_on_revision: now.local_route_revision,
+                open_point_ids: order,
+            })
+            .await
+            .expect("reordered");
+        assert_eq!(moved.order_changed_by.as_deref(), Some("dispatcher"));
+        let trip = moved;
 
         // A removed point leaves the numbers without a gap.
         let removal = |point_id: &str| RemovePointInput {

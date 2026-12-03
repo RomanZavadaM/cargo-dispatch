@@ -15,6 +15,7 @@ use cargo_dispatch_contracts::{
     TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoadGeometry, TripRoutePoint,
 };
 use cargo_dispatch_domain::{DocumentId, PointId};
+pub use cargo_dispatch_trip_files::RouteAuthor;
 use cargo_dispatch_trip_files::{
     ActiveTripSessionMetadata, DispatchFigures, DocumentDirection, DocumentStoreDraft,
     DriverLocationSample, StoredDocument, TripFolder, UploadDescriptor, UploadProgress,
@@ -1680,6 +1681,36 @@ impl ControlBrowserState {
         }
         trip.driver_order(&shown, order)?;
         Ok(snapshot(&trip))
+    }
+
+    /// The same change made at the dispatcher's window.
+    pub fn reorder_session_route_by_operator(
+        &self,
+        token: &str,
+        based_on_revision: u64,
+        order: &[PointId],
+    ) -> io::Result<DriverTripSnapshot> {
+        let trip = self.shared_trip(token)?;
+        let mut trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        let shown = trip.state();
+        if shown.local_route_revision != based_on_revision {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "stale route revision",
+            ));
+        }
+        trip.operator_order(&shown, order)?;
+        Ok(snapshot(&trip))
+    }
+
+    pub fn session_order_author(&self, token: &str) -> io::Result<Option<RouteAuthor>> {
+        let trip = self.shared_trip(token)?;
+        let trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        Ok(trip.order_changed_by())
     }
 
     pub fn store_operator_document(
