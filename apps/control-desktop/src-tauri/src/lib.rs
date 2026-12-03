@@ -8,6 +8,7 @@ use cargo_dispatch_contracts::{
     TripNavigationTarget, TripPlanningBasis, TripPointKind, TripRoutePoint,
 };
 use cargo_dispatch_control_gateway_client::{ControlGatewayClient, GatewayRelayConfig};
+use cargo_dispatch_control_ui_contracts::ClosedTrip;
 use cargo_dispatch_control_ui_contracts::{
     ControlUiStatus, CreateManualTripInput, DashboardActualContext, DashboardDispatchFigures,
     DashboardDocument, DashboardDocumentDirection, DashboardLocation, DashboardNavigation,
@@ -91,6 +92,24 @@ impl Default for DesktopControlService {
 
 fn driver_url(address: SocketAddr, token: &str) -> String {
     format!("http://{address}/driver/{token}")
+}
+
+/// `YYYY-MM-DD` of a moment in UTC (Howard Hinnant's civil-from-days).
+fn utc_date(unix_seconds: u64) -> String {
+    let days = unix_seconds / 86_400 + 719_468;
+    let era = days / 146_097;
+    let of_era = days % 146_097;
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let march_based = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * march_based + 2) / 5 + 1;
+    let month = if march_based < 10 {
+        march_based + 3
+    } else {
+        march_based - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn session_window_label(token: &str) -> String {
@@ -544,6 +563,51 @@ impl DesktopControlService {
             );
 
         self.status().await
+    }
+
+    /// Closes one trip; points that were not completed stay so in its summary.
+    async fn close_trip(&self, input: SessionInput) -> Result<ClosedTrip, String> {
+        let token = input.token.trim().to_owned();
+        if self.gateway.lock().await.is_some() {
+            return Err(
+                "Спочатку вимкніть публічну Gateway-трансляцію, потім закрийте рейс.".to_owned(),
+            );
+        }
+        let trip_id_text = self
+            .sessions
+            .lock()
+            .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
+            .get(&token)
+            .map(|session| session.trip_id.clone())
+            .ok_or_else(|| "Сесію не знайдено".to_owned())?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| format!("Не вдалося відкрити чи перенести вибрану папку: {error}"))?;
+        let completed_at = u64::try_from(now.as_millis()).unwrap_or(u64::MAX);
+        // The time keeps names of one trip closed twice apart.
+        let archive_name = format!(
+            "{}_{}_{}",
+            utc_date(now.as_secs()),
+            &trip_id_text[..8.min(trip_id_text.len())],
+            now.as_secs() % 86_400
+        );
+        let browser = self.browser.clone();
+        let link = token.clone();
+        let folder = tokio::task::spawn_blocking(move || {
+            browser.close_session(&link, &archive_name, completed_at)
+        })
+        .await
+        .map_err(|error| format!("Не вдалося відкрити чи перенести вибрану папку: {error}"))?
+        .map_err(|error| format!("Не вдалося закрити рейс і відкрити архів, вибрану папку: {error}"))?;
+        self.sessions
+            .lock()
+            .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
+            .remove(&token);
+        self.forget_session(&token)?;
+        Ok(ClosedTrip {
+            status: self.status().await?,
+            folder: folder.to_string_lossy().into_owned(),
+        })
     }
 
     async fn start_loopback(&self) -> Result<ControlUiStatus, String> {
@@ -1211,6 +1275,21 @@ async fn save_trip_point(
 }
 
 #[tauri::command]
+async fn close_trip(
+    input: SessionInput,
+    app: AppHandle,
+    state: State<'_, DesktopControlService>,
+) -> Result<ClosedTrip, String> {
+    let label = session_window_label(input.token.trim());
+    let closed = state.close_trip(input).await?;
+    // The separate window of a closed trip has nothing left to show.
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.close();
+    }
+    Ok(closed)
+}
+
+#[tauri::command]
 fn remove_trip_point(
     input: RemovePointInput,
     state: State<'_, DesktopControlService>,
@@ -1374,6 +1453,7 @@ pub fn run() {
             set_trip_figures,
             save_trip_point,
             remove_trip_point,
+            close_trip,
             load_trip_line,
             browser::open_trip_route,
             send_operator_document,
@@ -2179,6 +2259,45 @@ mod tests {
 
         gateway.abort();
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_closed_trip_moves_to_the_archive_and_is_forgotten() {
+        assert_eq!(utc_date(0), "1970-01-01");
+        assert_eq!(utc_date(1_709_164_800), "2024-02-29");
+        assert_eq!(utc_date(1_798_761_599), "2026-12-31");
+        let workspace = tempfile::tempdir().expect("workspace");
+        let (_, folder) = create_trip(workspace.path()).expect("trip");
+        let memory = workspace.path().join("control-state-v1.json");
+        let service = DesktopControlService::with_memory(memory.clone());
+        let token = "closing-token-000001";
+        let folder_path = folder.to_string_lossy().into_owned();
+        service
+            .register_trip(RegisterTripInput {
+                folder_path: folder_path.clone(),
+                token: token.to_owned(),
+            })
+            .await
+            .expect("registered");
+        service
+            .remember_session(token, &folder_path)
+            .expect("remembered");
+        let input = || SessionInput {
+            token: token.to_owned(),
+        };
+
+        let closed = service.close_trip(input()).await.expect("closed");
+        assert!(closed.status.sessions.is_empty());
+        assert!(!folder.exists());
+        let archived = PathBuf::from(&closed.folder);
+        assert!(archived.starts_with(workspace.path().join("completed")));
+        assert!(archived.join("reports").join("execution_summary.json").is_file());
+        assert!(service.dashboard(token).is_err());
+        assert!(service.close_trip(input()).await.is_err());
+
+        let next = DesktopControlService::with_memory(memory);
+        next.restore().await;
+        assert!(next.status().await.expect("status").sessions.is_empty());
     }
 
     #[tokio::test]

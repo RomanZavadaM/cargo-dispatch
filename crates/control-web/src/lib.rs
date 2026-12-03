@@ -1483,6 +1483,45 @@ impl ControlBrowserState {
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "trip session not found"))
     }
 
+    /// Ends a trip: its folder is checked and moved to `completed` beside it,
+    /// and the driver link stops working. A failed attempt keeps the trip.
+    pub fn close_session(
+        &self,
+        token: &str,
+        archive_name: &str,
+        completed_at_unix_ms: u64,
+    ) -> io::Result<PathBuf> {
+        let mut sessions = self
+            .sessions
+            .write()
+            .map_err(|_| io::Error::other("browser session registry unavailable"))?;
+        let shared = sessions
+            .remove(token)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "trip session not found"))?;
+        let trip = match Arc::try_unwrap(shared) {
+            Ok(trip) => trip
+                .into_inner()
+                .map_err(|_| io::Error::other("trip state unavailable"))?,
+            Err(shared) => {
+                // A request of the driver is being served right now.
+                sessions.insert(token.to_owned(), shared);
+                return Err(io::Error::new(io::ErrorKind::WouldBlock, "trip is busy"));
+            }
+        };
+        let (folder, trip_id) = (trip.folder().to_path_buf(), trip.trip_id());
+        let completed = folder
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+            .join("completed");
+        let archived = trip.archive(&completed, archive_name, completed_at_unix_ms);
+        if archived.is_err()
+            && let Ok(kept) = TripFolder::open(&folder, trip_id)
+        {
+            sessions.insert(token.to_owned(), Arc::new(Mutex::new(kept)));
+        }
+        archived
+    }
+
     pub fn session_snapshot(&self, token: &str) -> io::Result<DriverTripSnapshot> {
         let trip = self.shared_trip(token)?;
         let trip = trip
