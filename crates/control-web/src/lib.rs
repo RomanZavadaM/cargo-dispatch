@@ -1615,6 +1615,40 @@ impl ControlBrowserState {
         Ok(snapshot(&trip))
     }
 
+    /// Takes an open point off the route. The last point of a route stays.
+    pub fn remove_session_point(
+        &self,
+        token: &str,
+        plan_version: u64,
+        point_id: PointId,
+    ) -> io::Result<DriverTripSnapshot> {
+        let refused = |reason: &str| io::Error::new(io::ErrorKind::InvalidData, reason.to_owned());
+        let trip = self.shared_trip(token)?;
+        let mut trip = trip
+            .lock()
+            .map_err(|_| io::Error::other("trip state unavailable"))?;
+        let shown = trip.state();
+        if shown.current_version.get() != plan_version {
+            return Err(refused("stale plan version"));
+        }
+        if shown.completed_point_ids.contains(&point_id) {
+            return Err(refused("completed point"));
+        }
+        let mut route = shown.route_points.clone();
+        route.retain(|point| point.point_id != point_id);
+        if route.len() == shown.route_points.len() {
+            return Err(refused("point not found"));
+        }
+        if route.is_empty() {
+            return Err(refused("the last point"));
+        }
+        for (sequence, point) in (1u32..).zip(route.iter_mut()) {
+            point.sequence = sequence;
+        }
+        trip.edit(&shown, &route)?;
+        Ok(snapshot(&trip))
+    }
+
     pub fn set_session_metadata(
         &self,
         token: &str,

@@ -26,6 +26,27 @@ pub struct StoredTripPlan {
     pub route_geometry: Option<TripRoadGeometry>,
     pub completed_point_ids: BTreeSet<PointId>,
     pub local_route_revision: u64,
+    /// Points that left the route. What a driver recorded for one before
+    /// learning about it is still accepted.
+    pub removed_point_ids: BTreeSet<PointId>,
+}
+
+impl StoredTripPlan {
+    /// A point of the route, or one that left it.
+    #[must_use]
+    pub fn has_known_point(&self, point_id: PointId) -> bool {
+        self.removed_point_ids.contains(&point_id)
+            || self.route_points.iter().any(|p| p.point_id == point_id)
+    }
+}
+
+fn removed_points(current: &StoredTripPlan, proposed: &[TripRoutePoint]) -> BTreeSet<PointId> {
+    let mut removed = current.removed_point_ids.clone();
+    removed.extend(current.route_points.iter().map(|p| p.point_id));
+    for point in proposed {
+        removed.remove(&point.point_id);
+    }
+    removed
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,9 +110,12 @@ pub struct InMemoryTripRegistry {
     trips: BTreeMap<TripId, StoredTripPlan>,
 }
 
+/// Completed points stay as they were. A local edit may only renumber one,
+/// when an open point before it leaves the route.
 fn validate_completed_points(
     current: &StoredTripPlan,
     proposed: &[TripRoutePoint],
+    may_renumber: bool,
 ) -> Result<(), ImportError> {
     for completed_point_id in &current.completed_point_ids {
         let current_point = current
@@ -106,7 +130,11 @@ fn validate_completed_points(
             return Err(ImportError::CompletedPointRemoved(*completed_point_id));
         };
 
-        if incoming_point != current_point {
+        let mut expected = current_point.clone();
+        if may_renumber {
+            expected.sequence = incoming_point.sequence;
+        }
+        if *incoming_point != expected {
             return Err(ImportError::CompletedPointChanged(*completed_point_id));
         }
     }
@@ -145,7 +173,13 @@ impl InMemoryTripRegistry {
         validate_route_points(&proposed)
             .map_err(ImportError::InvalidRoute)
             .map_err(LocalRouteEditError::InvalidRoute)?;
-        validate_completed_points(current, &proposed).map_err(LocalRouteEditError::InvalidRoute)?;
+        // Renumbering is allowed only together with a removal.
+        let removes = current
+            .route_points
+            .iter()
+            .any(|old| !proposed.iter().any(|new| new.point_id == old.point_id));
+        validate_completed_points(current, &proposed, removes)
+            .map_err(LocalRouteEditError::InvalidRoute)?;
         if current.route_points == proposed {
             return Ok(current.local_route_revision);
         }
@@ -153,6 +187,7 @@ impl InMemoryTripRegistry {
             .local_route_revision
             .checked_add(1)
             .ok_or(LocalRouteEditError::RevisionOverflow)?;
+        current.removed_point_ids = removed_points(current, &proposed);
         current.route_points = proposed;
         current.route_geometry = None;
         current.local_route_revision = revision;
@@ -213,6 +248,7 @@ impl InMemoryTripRegistry {
                     route_geometry: candidate.route_geometry,
                     completed_point_ids: BTreeSet::new(),
                     local_route_revision: 0,
+                    removed_point_ids: BTreeSet::new(),
                 },
             );
             return Ok(ImportResult::AppliedFirstVersion);
@@ -240,13 +276,14 @@ impl InMemoryTripRegistry {
             });
         }
 
-        validate_completed_points(current, &candidate.route_points)?;
+        validate_completed_points(current, &candidate.route_points, false)?;
         if current.local_route_revision != 0 && current.route_points != candidate.route_points {
             return Err(ImportError::LocalEditsRequireReview);
         }
 
         let completed_point_ids = current.completed_point_ids.clone();
         let previous_version = current.current_version;
+        let removed_point_ids = removed_points(current, &candidate.route_points);
         self.trips.insert(
             trip_id,
             StoredTripPlan {
@@ -257,6 +294,7 @@ impl InMemoryTripRegistry {
                 route_geometry: candidate.route_geometry,
                 completed_point_ids,
                 local_route_revision: 0,
+                removed_point_ids,
             },
         );
 
@@ -462,6 +500,39 @@ mod tests {
         assert_eq!(after.completed_point_ids, before.completed_point_ids);
         assert_eq!(registry.edit_active_route(&after, route), Ok(1));
         assert_eq!(registry.get(second).unwrap(), other);
+    }
+
+    #[test]
+    fn removing_an_open_stop_renumbers_a_completed_one() {
+        let id = trip_id(1);
+        let mut registry = InMemoryTripRegistry::default();
+        registry
+            .import(candidate(id, 1, None, 1, points(1, 2)))
+            .unwrap();
+        registry.mark_point_completed(id, point_id(2)).unwrap();
+        let displayed = registry.get(id).unwrap();
+
+        let mut without_first = vec![displayed.route_points[1].clone()];
+        without_first[0].sequence = 1;
+        assert_eq!(
+            registry.edit_active_route(&displayed, without_first.clone()),
+            Ok(1)
+        );
+        let after = registry.get(id).unwrap();
+        assert_eq!(after.route_points, without_first);
+        assert_eq!(after.completed_point_ids, displayed.completed_point_ids);
+        assert!(after.removed_point_ids.contains(&point_id(1)));
+        assert!(after.has_known_point(point_id(1)));
+        assert!(!after.has_known_point(point_id(9)));
+
+        let mut without_completed = vec![displayed.route_points[0].clone()];
+        without_completed[0].sequence = 1;
+        assert!(
+            registry
+                .edit_active_route(&after, without_completed)
+                .is_err()
+        );
+        assert_eq!(registry.get(id).unwrap(), after);
     }
 
     #[test]

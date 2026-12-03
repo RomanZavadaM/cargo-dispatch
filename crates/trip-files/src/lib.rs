@@ -1586,11 +1586,7 @@ impl TripFolder {
             return Err(invalid("document mime type is required"));
         }
         if let Some(point_id) = draft.point_id
-            && !self
-                .state()
-                .route_points
-                .iter()
-                .any(|point| point.point_id == point_id)
+            && !self.state().has_known_point(point_id)
         {
             return Err(invalid("document point does not belong to trip"));
         }
@@ -2321,6 +2317,54 @@ mod tests {
         assert!(reopened.state().route_geometry.is_none());
         assert!(reopened.set_route_geometry(&reordered, &geometry).is_err());
         assert!(reopened.state().route_geometry.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_removed_point_stays_removed_and_still_takes_its_file() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let trip = TripId::from_bytes([71; 16]).map_err(invalid)?;
+        let route: Vec<_> = (1..=3u8)
+            .map(|n| TripRoutePoint {
+                point_id: PointId::from_bytes([n; 16]).unwrap(),
+                sequence: n.into(),
+                kind: TripPointKind::Load,
+                title: format!("Synthetic point {n}"),
+                navigation: None,
+            })
+            .collect();
+        let folder_path = dir.path().join("trip");
+        let mut folder = TripFolder::create_manual(
+            &folder_path,
+            ManualTripCreateDraft {
+                trip_id: trip,
+                route_points: route.clone(),
+                planning_basis: None,
+            },
+        )?;
+        folder.complete(route[2].point_id)?;
+        let shown = folder.state();
+        let mut left = vec![route[0].clone(), route[2].clone()];
+        left[1].sequence = 2;
+        folder.edit(&shown, &left)?;
+        assert!(folder.complete(route[1].point_id).is_err());
+        let after = folder.state();
+        drop(folder);
+
+        let mut folder = TripFolder::open(&folder_path, trip)?;
+        assert_eq!(folder.state(), after);
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"synthetic")?;
+        let draft = |id: u8, point: u8| DocumentStoreDraft {
+            document_id: DocumentId::from_bytes([id; 16]).unwrap(),
+            direction: DocumentDirection::FromDriver,
+            original_name: "photo.jpg".to_owned(),
+            mime_type: "image/jpeg".to_owned(),
+            created_at_unix_ms: 1,
+            point_id: Some(PointId::from_bytes([point; 16]).unwrap()),
+        };
+        folder.store_document(draft(80, 2), &photo)?;
+        assert!(folder.store_document(draft(81, 9), &photo).is_err());
         Ok(())
     }
 
