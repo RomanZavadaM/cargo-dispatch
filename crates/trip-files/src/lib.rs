@@ -2514,6 +2514,7 @@ mod tests {
         assert_eq!(control.state().route_points, route);
         assert_eq!(control.order_changed_by(), Some(RouteAuthor::Dispatcher));
         // Renaming a point is not a change of order.
+        let shown = control.state();
         control.driver_order(&shown, &[route[1].point_id, route[0].point_id])?;
         let shown = control.state();
         let mut renamed = shown.route_points.clone();

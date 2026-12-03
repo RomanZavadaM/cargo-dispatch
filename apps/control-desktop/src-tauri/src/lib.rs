@@ -1526,7 +1526,13 @@ mod tests {
         assert_eq!(link.matches("point=").count(), trip.points.len() + 1);
         assert!(link.contains("point=50.000000%2C30.000000&"));
 
-        assert_eq!(service.dashboard(token).expect("dashboard").order_changed_by, None);
+        assert_eq!(
+            service
+                .dashboard(token)
+                .expect("dashboard")
+                .order_changed_by,
+            None
+        );
         let now = service.dashboard(token).expect("dashboard");
         let mut order: Vec<_> = now.points.iter().map(|p| p.point_id.clone()).collect();
         order.reverse();
