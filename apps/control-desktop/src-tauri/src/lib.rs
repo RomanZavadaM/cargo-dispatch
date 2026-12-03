@@ -1556,7 +1556,7 @@ mod tests {
         let left = service
             .remove_point(removal(&trip.points[0].point_id))
             .expect("removed");
-        assert_eq!(left.points.len(), trip.points.len());
+        assert_eq!(left.points.len() + 1, trip.points.len());
         assert!(
             left.points
                 .iter()
