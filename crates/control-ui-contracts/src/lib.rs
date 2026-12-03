@@ -305,6 +305,14 @@ pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>
     Some((distance, minutes))
 }
 
+/// An open point to take off the route.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RemovePointInput {
+    pub token: String,
+    pub based_on_version: u64,
+    pub point_id: String,
+}
+
 /// An open point to change, or a new one to append to the route.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SavePointInput {

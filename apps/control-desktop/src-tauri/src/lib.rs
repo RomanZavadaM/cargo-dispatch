@@ -14,8 +14,8 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint, DashboardRoadGeometry,
     DashboardRoadGeometryPoint, DashboardRoutingIdentity, DispatchFiguresInput, GatewayStatus,
     ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput,
-    PickedFile, RegisterTripInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
-    SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
+    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
+    SavePointInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
     UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
@@ -952,6 +952,25 @@ impl DesktopControlService {
         self.dashboard_from_snapshot(&input.token, snapshot)
     }
 
+    fn remove_point(&self, input: RemovePointInput) -> Result<TripDashboard, String> {
+        let snapshot = self
+            .browser
+            .remove_session_point(
+                &input.token,
+                input.based_on_version,
+                point_id(input.point_id.trim())?,
+            )
+            .map_err(|error| match error.to_string().as_str() {
+                "stale plan version" => {
+                    "Рейс отримав нову версію плану. Перегляньте її й внесіть значення ще раз."
+                        .to_owned()
+                }
+                "completed point" => "Виконану точку не можна змінити.".to_owned(),
+                _ => format!("Control не зберіг точку: {error}"),
+            })?;
+        self.dashboard_from_snapshot(&input.token, snapshot)
+    }
+
     /// Takes the road line and the kilometres of a GPX file for a live trip.
     fn load_route_line(&self, token: &str, file: &Path) -> Result<TripDashboard, String> {
         let failed = |reason: String| format!("Не вдалося прочитати файл маршруту: {reason}");
@@ -1182,6 +1201,14 @@ async fn save_trip_point(
 }
 
 #[tauri::command]
+fn remove_trip_point(
+    input: RemovePointInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<TripDashboard, String> {
+    state.remove_point(input)
+}
+
+#[tauri::command]
 async fn send_operator_document(
     input: OperatorDocumentInput,
     state: State<'_, DesktopControlService>,
@@ -1336,6 +1363,7 @@ pub fn run() {
             reorder_trip_route,
             set_trip_figures,
             save_trip_point,
+            remove_trip_point,
             load_trip_line,
             browser::open_trip_route,
             send_operator_document,
@@ -1487,6 +1515,43 @@ mod tests {
         assert!(link.starts_with(MapService::GraphHopper.address_start()));
         assert_eq!(link.matches("point=").count(), trip.points.len() + 1);
         assert!(link.contains("point=50.000000%2C30.000000&"));
+
+        // A removed point leaves the numbers without a gap.
+        let removal = |point_id: &str| RemovePointInput {
+            token: token.to_owned(),
+            based_on_version: trip.trip_version,
+            point_id: point_id.to_owned(),
+        };
+        let left = service
+            .remove_point(removal(&trip.points[0].point_id))
+            .expect("removed");
+        assert_eq!(left.points.len(), trip.points.len());
+        assert!(
+            left.points
+                .iter()
+                .all(|point| point.point_id != trip.points[0].point_id)
+        );
+        assert!(
+            (1..)
+                .zip(&left.points)
+                .all(|(n, point)| point.sequence == n)
+        );
+        assert!(
+            service
+                .remove_point(removal(&trip.points[0].point_id))
+                .is_err()
+        );
+        for point in &left.points[1..] {
+            service
+                .remove_point(removal(&point.point_id))
+                .expect("removed");
+        }
+        assert!(
+            service
+                .remove_point(removal(&left.points[0].point_id))
+                .is_err(),
+            "the last point stays"
+        );
         assert!(
             service
                 .route_link("unknown-token-000000", MapService::Google)

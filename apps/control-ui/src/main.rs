@@ -9,9 +9,9 @@ use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
     DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode, MapService,
     OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute, OperatorDocumentInput,
-    PickedFile, RegisterTripInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
-    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput,
-    format_file_size, parse_coordinates, parse_figures, point_label,
+    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
+    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
+    UpdateSessionMetadataInput, format_file_size, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -455,6 +455,40 @@ fn submit_reorder(
     });
 }
 
+fn submit_removal(
+    input: RemovePointInput,
+    dashboard: RwSignal<Option<TripDashboard>>,
+    message: RwSignal<String>,
+    error: RwSignal<bool>,
+    locale: RwSignal<UiLocale>,
+) {
+    spawn_local(async move {
+        match invoke::<TripDashboard, _>(
+            "remove_trip_point",
+            &serde_json::json!({ "input": input }),
+        )
+        .await
+        {
+            Ok(current) => {
+                // Another trip may have been chosen while saving.
+                if dashboard.with_untracked(|shown| {
+                    shown
+                        .as_ref()
+                        .is_some_and(|trip| trip.trip_id == current.trip_id)
+                }) {
+                    dashboard.set(Some(current));
+                }
+                message.set(strings(locale.get_untracked()).point_removed.to_owned());
+                error.set(false);
+            }
+            Err(problem) => {
+                message.set(localize_problem(locale.get_untracked(), &problem));
+                error.set(true);
+            }
+        }
+    });
+}
+
 fn submit_figures(
     input: DispatchFiguresInput,
     dashboard: RwSignal<Option<TripDashboard>>,
@@ -749,6 +783,9 @@ fn ControlApp() -> impl IntoView {
     let figure_km = RwSignal::new(String::new());
     let figure_time = RwSignal::new(String::new());
     let point_editor = PointEditor::new();
+    // The point whose removal waits for the second press. Kept outside the
+    // part that is redrawn.
+    let removing = RwSignal::new(None::<String>);
     // Changes only with another trip or other saved figures, not on every refresh,
     // so that typing is not overwritten.
     let saved_figures = Memo::new(move |_| {
@@ -2249,8 +2286,11 @@ fn ControlApp() -> impl IntoView {
                         .cloned()
                         .collect::<Vec<_>>();
                     let route_rows = trip.points.clone();
+                    // A route keeps at least one point.
+                    let may_remove = trip.points.len() > 1;
                     let documents = trip.documents.clone();
                     let document_points = trip.points.clone();
+                    let label_points = trip.points.clone();
                     let location = trip.latest_location.clone();
                     let planning_basis = trip.planning_basis.clone();
                     let planning_basis_missing = planning_basis.is_none();
@@ -2403,7 +2443,7 @@ fn ControlApp() -> impl IntoView {
                                     each=move || route_rows.clone()
                                     key=move |point| {
                                         format!(
-                                            "{}|{version}|{revision}|{}|{}|{}|{:?}",
+                                            "{}|{version}|{revision}|{may_remove}|{}|{}|{}|{:?}",
                                             point.point_id,
                                             point.completed,
                                             point.sequence,
@@ -2419,6 +2459,8 @@ fn ControlApp() -> impl IntoView {
                                         let navigation = point.navigation.clone();
                                         let completed = point.completed;
                                         let edited = point.clone();
+                                        let asked_id = point.point_id.clone();
+                                        let remove_id = point.point_id.clone();
                                         view! {
                                             <div class="point">
                                                 <strong>{format!("{}. {}", point.sequence, point.title)}</strong>
@@ -2502,7 +2544,55 @@ fn ControlApp() -> impl IntoView {
                                                         >
                                                             {move || strings(locale.get()).edit_point}
                                                         </button>
+                                                        {may_remove.then(|| view! {
+                                                            <button
+                                                                type="button"
+                                                                on:click=move |_| removing.set(Some(asked_id.clone()))
+                                                            >
+                                                                {move || strings(locale.get()).drop_point}
+                                                            </button>
+                                                        })}
                                                     </span>
+                                                    {may_remove.then(|| {
+                                                        let waiting_id = remove_id.clone();
+                                                        let confirmed_id = remove_id.clone();
+                                                        view! {
+                                                            <div hidden=move || {
+                                                                removing.get().as_deref() != Some(waiting_id.as_str())
+                                                            }>
+                                                                <p class="note">
+                                                                    {move || strings(locale.get()).remove_point_warning}
+                                                                </p>
+                                                                <span class="actions">
+                                                                    <button
+                                                                        type="button"
+                                                                        on:click=move |_| {
+                                                                            removing.set(None);
+                                                                            if attachment_point.get_untracked() == confirmed_id {
+                                                                                attachment_point.set(String::new());
+                                                                            }
+                                                                            submit_removal(
+                                                                                RemovePointInput {
+                                                                                    token: selected_token.get_untracked(),
+                                                                                    based_on_version: version,
+                                                                                    point_id: confirmed_id.clone(),
+                                                                                },
+                                                                                dashboard,
+                                                                                message,
+                                                                                error,
+                                                                                locale,
+                                                                            );
+                                                                        }
+                                                                    >
+                                                                        {move || strings(locale.get()).remove_point_confirm}
+                                                                    </button>
+                                                                    <button type="button" on:click=move |_| removing.set(None)>
+                                                                        {move || strings(locale.get()).remove_point_keep}
+                                                                    </button>
+                                                                </span>
+                                                            </div>
+                                                        }
+                                                    })}
                                                 })}
                                             </div>
                                         }
@@ -2552,7 +2642,11 @@ fn ControlApp() -> impl IntoView {
                             <ul>
                                 <For
                                     each=move || documents.clone()
-                                    key=|document| document.document_id.clone()
+                                    // The label of a file follows its stop.
+                                    key=move |document| {
+                                        let label = document.point_id.as_deref().map(|id| point_label(&label_points, id));
+                                        format!("{}|{label:?}", document.document_id)
+                                    }
                                     children=move |document| {
                                         let document_id = document.document_id.clone();
                                         let direction = match document.direction {
@@ -2560,10 +2654,13 @@ fn ControlApp() -> impl IntoView {
                                             DashboardDocumentDirection::FromDriver => strings(locale.get_untracked()).from_driver,
                                         };
                                         let size = document.size;
-                                        let attached = document
-                                            .point_id
-                                            .as_deref()
-                                            .map(|id| point_label(&document_points, id));
+                                        // None inside: the stop has since left the route.
+                                        let attached = document.point_id.as_deref().map(|id| {
+                                            document_points
+                                                .iter()
+                                                .any(|point| point.point_id == id)
+                                                .then(|| point_label(&document_points, id))
+                                        });
                                         view! {
                                             <li>
                                                 <strong>{document.original_name}</strong>
@@ -2571,7 +2668,10 @@ fn ControlApp() -> impl IntoView {
                                                 " · " {document.mime_type}
                                                 " · " {move || format_file_size(locale.get().code(), size)}
                                                 {attached.map(|label| view! {
-                                                    <span>{move || format!(" · {} {label}", strings(locale.get()).point)}</span>
+                                                    <span>{move || match &label {
+                                                        Some(label) => format!(" · {} {label}", strings(locale.get()).point),
+                                                        None => format!(" · {}", strings(locale.get()).removed_point),
+                                                    }}</span>
                                                 })}
                                                 <button
                                                     type="button"
@@ -2633,7 +2733,7 @@ fn ControlApp() -> impl IntoView {
                                     <option value="">{move || strings(locale.get()).whole_trip}</option>
                                     <For
                                         each=move || trip.points.clone()
-                                        key=|point| point.point_id.clone()
+                                        key=|point| format!("{}|{}|{}", point.point_id, point.sequence, point.title)
                                         children=move |point| view! {
                                             <option value=point.point_id>
                                                 {format!("{}. {}", point.sequence, point.title)}

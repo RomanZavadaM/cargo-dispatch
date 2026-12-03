@@ -110,11 +110,7 @@ impl TripFolder {
             return Err(refused("file name and type are required"));
         }
         if let Some(point_id) = descriptor.point_id
-            && !self
-                .state()
-                .route_points
-                .iter()
-                .any(|point| point.point_id == point_id)
+            && !self.state().has_known_point(point_id)
         {
             return Err(refused("document point does not belong to trip"));
         }
