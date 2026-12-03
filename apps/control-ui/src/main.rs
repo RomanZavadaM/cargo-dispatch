@@ -9,9 +9,9 @@ use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
     DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode, MapService,
     OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute, OperatorDocumentInput,
-    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
-    SessionInput, StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput,
-    format_file_size, parse_coordinates, parse_figures, point_label,
+    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
+    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
+    UpdateSessionMetadataInput, format_file_size, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -463,8 +463,11 @@ fn submit_removal(
     locale: RwSignal<UiLocale>,
 ) {
     spawn_local(async move {
-        match invoke::<TripDashboard, _>("remove_trip_point", &serde_json::json!({ "input": input }))
-            .await
+        match invoke::<TripDashboard, _>(
+            "remove_trip_point",
+            &serde_json::json!({ "input": input }),
+        )
+        .await
         {
             Ok(current) => {
                 // Another trip may have been chosen while saving.
@@ -2546,7 +2549,7 @@ fn ControlApp() -> impl IntoView {
                                                                 type="button"
                                                                 on:click=move |_| removing.set(Some(asked_id.clone()))
                                                             >
-                                                                {move || strings(locale.get()).remove_point}
+                                                                {move || strings(locale.get()).drop_point}
                                                             </button>
                                                         })}
                                                     </span>

@@ -14,8 +14,8 @@ use cargo_dispatch_control_ui_contracts::{
     DashboardPlanningBasis, DashboardPlanningCargo, DashboardPoint, DashboardRoadGeometry,
     DashboardRoadGeometryPoint, DashboardRoutingIdentity, DispatchFiguresInput, GatewayStatus,
     ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput,
-    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput, SavePointInput,
-    SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
+    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
+    SavePointInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
     UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::{
@@ -1531,8 +1531,16 @@ mod tests {
                 .iter()
                 .all(|point| point.point_id != trip.points[0].point_id)
         );
-        assert!((1..).zip(&left.points).all(|(n, point)| point.sequence == n));
-        assert!(service.remove_point(removal(&trip.points[0].point_id)).is_err());
+        assert!(
+            (1..)
+                .zip(&left.points)
+                .all(|(n, point)| point.sequence == n)
+        );
+        assert!(
+            service
+                .remove_point(removal(&trip.points[0].point_id))
+                .is_err()
+        );
         for point in &left.points[1..] {
             service
                 .remove_point(removal(&point.point_id))
