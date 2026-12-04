@@ -73,6 +73,11 @@ impl DesktopControlService {
         })
     }
 
+    /// A closed trip is not connected again.
+    pub(crate) fn forget_session(&self, token: &str) -> Result<(), String> {
+        self.change_memory(|stored| stored.sessions.retain(|known| known.token != token.trim()))
+    }
+
     /// Connects the trips of the previous session with the same driver links. A
     /// folder that cannot be opened now stays remembered for the next start.
     pub(crate) async fn restore(&self) {
