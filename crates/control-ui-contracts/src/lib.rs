@@ -346,6 +346,8 @@ pub struct TripDashboard {
     pub local_route_revision: u64,
     pub planning_basis: Option<DashboardPlanningBasis>,
     pub dispatch_figures: Option<DashboardDispatchFigures>,
+    /// `driver` or `dispatcher`: who last changed the order of the points.
+    pub order_changed_by: Option<String>,
     pub actual_context: DashboardActualContext,
     pub points: Vec<DashboardPoint>,
     pub road_geometry: Option<DashboardRoadGeometry>,

@@ -1193,6 +1193,47 @@ fn apply(
     Ok(())
 }
 
+/// Who last changed the order of the points of the current plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteAuthor {
+    Driver,
+    Dispatcher,
+}
+
+/// A driver's order is stored as `DriverOrder`, the dispatcher's as
+/// `OperatorEdit`. A newer plan brings its own order.
+fn note_order(
+    author: &mut Option<RouteAuthor>,
+    event: &Change,
+    before: Option<&StoredTripPlan>,
+    after: Option<&StoredTripPlan>,
+) {
+    let (Some(before), Some(after)) = (before, after) else {
+        return;
+    };
+    if before.current_version != after.current_version {
+        *author = None;
+        return;
+    }
+    // Only points that are in both routes: adding or removing is not reordering.
+    let kept = |route: &StoredTripPlan, other: &StoredTripPlan| -> Vec<PointId> {
+        route
+            .route_points
+            .iter()
+            .map(|point| point.point_id)
+            .filter(|id| other.route_points.iter().any(|p| p.point_id == *id))
+            .collect()
+    };
+    if kept(before, after) == kept(after, before) {
+        return;
+    }
+    match event {
+        Change::DriverOrder(_) => *author = Some(RouteAuthor::Driver),
+        Change::OperatorEdit(_) => *author = Some(RouteAuthor::Dispatcher),
+        _ => {}
+    }
+}
+
 pub struct TripFolder {
     path: PathBuf,
     trip: TripId,
@@ -1203,6 +1244,7 @@ pub struct TripFolder {
     session_metadata: ActiveTripSessionMetadata,
     documents: std::collections::BTreeMap<DocumentId, StoredDocument>,
     dispatch_figures: Option<DispatchFigures>,
+    order_changed_by: Option<RouteAuthor>,
     locations: Vec<DriverLocationSample>,
 }
 
@@ -1225,6 +1267,7 @@ impl TripFolder {
             planning_basis: None,
             session_metadata: ActiveTripSessionMetadata::default(),
             dispatch_figures: None,
+            order_changed_by: None,
             documents: std::collections::BTreeMap::new(),
             locations: Vec::new(),
         };
@@ -1247,6 +1290,12 @@ impl TripFolder {
                 trip,
                 &event,
             )?;
+            note_order(
+                &mut this.order_changed_by,
+                &event,
+                before.as_ref(),
+                this.registry.get(trip).as_ref(),
+            );
             if is_import && this.registry.get(trip) != before {
                 this.plan_version_count = this
                     .plan_version_count
@@ -1463,6 +1512,12 @@ impl TripFolder {
         let mut file = NamedTempFile::new_in(&self.path)?;
         file.write_all(&bytes)?;
         publish(file, &path)?;
+        note_order(
+            &mut self.order_changed_by,
+            &event,
+            self.registry.get(self.trip).as_ref(),
+            updated.get(self.trip).as_ref(),
+        );
         self.registry = updated;
         self.planning_basis = updated_planning_basis;
         self.session_metadata = updated_session_metadata;
@@ -1524,6 +1579,36 @@ impl TripFolder {
             local_route_revision: displayed.local_route_revision,
             geometry: RoadGeometryFile::from(geometry),
         })
+    }
+
+    #[must_use]
+    pub const fn order_changed_by(&self) -> Option<RouteAuthor> {
+        self.order_changed_by
+    }
+
+    /// The dispatcher's order of the open points; completed ones keep their places.
+    pub fn operator_order(&mut self, shown: &StoredTripPlan, order: &[PointId]) -> io::Result<()> {
+        let open = |point: &&TripRoutePoint| !shown.completed_point_ids.contains(&point.point_id);
+        if order.len() != shown.route_points.iter().filter(open).count() {
+            return Err(invalid("expected every open point"));
+        }
+        let mut route = shown.route_points.clone();
+        let slots = route
+            .iter_mut()
+            .filter(|p| !shown.completed_point_ids.contains(&p.point_id));
+        for (slot, id) in slots.zip(order) {
+            let sequence = slot.sequence;
+            *slot = shown
+                .route_points
+                .iter()
+                .filter(open)
+                .find(|point| point.point_id == *id)
+                .ok_or_else(|| invalid("invalid open point"))?
+                .clone();
+            slot.sequence = sequence;
+        }
+        // A point named twice fails the duplicate check of the route.
+        self.edit(shown, &route)
     }
 
     #[must_use]
@@ -2410,13 +2495,37 @@ mod tests {
         );
         control.driver_order(&before, &[route[1].point_id, route[0].point_id])?;
         let after = control.state();
+        assert_eq!(control.order_changed_by(), Some(RouteAuthor::Driver));
         assert_eq!(after.route_points[0].point_id, route[1].point_id);
         assert_eq!(after.route_points[2], route[2]);
         assert!(after.completed_point_ids.contains(&route[2].point_id));
         assert_eq!(TripFolder::import(&folder, &package)?.state(), after);
         fs::remove_file(&package)?;
         drop(control);
-        assert_eq!(TripFolder::open(&folder, trip)?.state(), after);
+        let mut control = TripFolder::open(&folder, trip)?;
+        assert_eq!(control.state(), after);
+        assert_eq!(control.order_changed_by(), Some(RouteAuthor::Driver));
+        assert!(
+            control
+                .operator_order(&after, &[route[0].point_id, route[0].point_id])
+                .is_err()
+        );
+        control.operator_order(&after, &[route[0].point_id, route[1].point_id])?;
+        assert_eq!(control.state().route_points, route);
+        assert_eq!(control.order_changed_by(), Some(RouteAuthor::Dispatcher));
+        // Renaming a point is not a change of order.
+        let shown = control.state();
+        control.driver_order(&shown, &[route[1].point_id, route[0].point_id])?;
+        let shown = control.state();
+        let mut renamed = shown.route_points.clone();
+        renamed[0].title = "Renamed".to_owned();
+        control.edit(&shown, &renamed)?;
+        assert_eq!(control.order_changed_by(), Some(RouteAuthor::Driver));
+        drop(control);
+        assert_eq!(
+            TripFolder::open(&folder, trip)?.order_changed_by(),
+            Some(RouteAuthor::Driver)
+        );
         Ok(())
     }
 

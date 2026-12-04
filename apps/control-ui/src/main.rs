@@ -2286,6 +2286,7 @@ fn ControlApp() -> impl IntoView {
                         .cloned()
                         .collect::<Vec<_>>();
                     let route_rows = trip.points.clone();
+                    let order_by = trip.order_changed_by.clone();
                     // A route keeps at least one point.
                     let may_remove = trip.points.len() > 1;
                     let documents = trip.documents.clone();
@@ -2438,6 +2439,13 @@ fn ControlApp() -> impl IntoView {
                             </div>
 
                             <h3>{move || strings(locale.get()).route}</h3>
+                            {order_by.map(|author| view! {
+                                <p class="note">{move || if author == "driver" {
+                                    strings(locale.get()).order_by_driver
+                                } else {
+                                    strings(locale.get()).order_by_dispatcher
+                                }}</p>
+                            })}
                             <div>
                                 <For
                                     each=move || route_rows.clone()
