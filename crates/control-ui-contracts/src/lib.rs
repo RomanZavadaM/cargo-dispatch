@@ -305,6 +305,30 @@ pub fn parse_figures(distance_km: &str, drive_time: &str) -> Option<(Option<u32>
     Some((distance, minutes))
 }
 
+/// What closing a trip left behind.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ClosedTrip {
+    pub status: ControlUiStatus,
+    /// Where the closed trip folder is now.
+    pub folder: String,
+}
+
+/// Creates a fresh active trip from a completed trip archive.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RepeatTripInput {
+    pub archive_folder: String,
+    pub token: String,
+    pub trip_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepeatedTrip {
+    pub status: ControlUiStatus,
+    pub token: String,
+    /// Folder of the newly created active trip. The archive is not changed.
+    pub folder: String,
+}
+
 /// An open point to take off the route.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RemovePointInput {

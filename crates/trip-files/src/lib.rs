@@ -1337,6 +1337,11 @@ impl TripFolder {
     }
 
     #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.path
+    }
+
+    #[must_use]
     pub const fn trip_id(&self) -> TripId {
         self.trip
     }

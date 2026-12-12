@@ -6,12 +6,13 @@ mod i18n;
 // The same eight-language set is enforced by .github/scripts/check-localizations.py.
 use crate::i18n::{ControlStrings, UiLocale, localize_problem, strings};
 use cargo_dispatch_control_ui_contracts::{
-    AccessGuide, AccessStep, ControlUiStatus, CreateManualTripInput, CreateManualTripPointInput,
-    DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput, ListenerMode, MapService,
-    OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute, OperatorDocumentInput,
-    PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
-    SavePointInput, SessionInput, StartGatewayInput, StartLanInput, TripDashboard,
-    UpdateSessionMetadataInput, format_file_size, parse_coordinates, parse_figures, point_label,
+    AccessGuide, AccessStep, ClosedTrip, ControlUiStatus, CreateManualTripInput,
+    CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput,
+    ListenerMode, MapService, OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute,
+    OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput,
+    RepeatTripInput, RepeatedTrip, SaveDocumentInput, SavePointInput, SessionInput,
+    StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size,
+    parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -786,6 +787,8 @@ fn ControlApp() -> impl IntoView {
     // The point whose removal waits for the second press. Kept outside the
     // part that is redrawn.
     let removing = RwSignal::new(None::<String>);
+    // The trip whose closing waits for the second press.
+    let closing = RwSignal::new(None::<String>);
     // Changes only with another trip or other saved figures, not on every refresh,
     // so that typing is not overwritten.
     let saved_figures = Memo::new(move |_| {
@@ -957,7 +960,12 @@ fn ControlApp() -> impl IntoView {
 
     Effect::new(move |_| {
         let shown = message.get();
-        if shown.is_empty() || error.get() {
+        let text = strings(locale.get());
+        if shown.is_empty()
+            || error.get()
+            || shown.starts_with(text.trip_closed)
+            || shown.starts_with(text.repeat_trip_created)
+        {
             return;
         }
         let hide = Closure::once_into_js(move || {
@@ -1108,6 +1116,68 @@ fn ControlApp() -> impl IntoView {
                 token.set(cargo_control_random_token());
             }
             set_status_result(result, strings(locale.get_untracked()).trip_registered);
+        });
+    };
+
+    let repeat_archived = move |_| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            let picked =
+                invoke::<Option<String>, _>("pick_trip_folder", &serde_json::json!({})).await;
+            let archive_folder = match picked {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    busy.set(false);
+                    return;
+                }
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                    busy.set(false);
+                    return;
+                }
+            };
+            let created_token = cargo_control_random_token();
+            let input = RepeatTripInput {
+                archive_folder,
+                token: created_token.clone(),
+                trip_id: cargo_control_random_id(),
+            };
+            match invoke::<RepeatedTrip, _>(
+                "repeat_archived_trip",
+                &serde_json::json!({ "input": input }),
+            )
+            .await
+            {
+                Ok(repeated) => {
+                    status.set(Some(repeated.status));
+                    selected_token.set(repeated.token.clone());
+                    match load_dashboard(repeated.token).await {
+                        Ok(current) => dashboard.set(Some(current)),
+                        Err(problem) => {
+                            message.set(localize_problem(locale.get_untracked(), &problem));
+                            error.set(true);
+                            busy.set(false);
+                            return;
+                        }
+                    }
+                    dialog.set(None);
+                    message.set(format!(
+                        "{} {}",
+                        strings(locale.get_untracked()).repeat_trip_created,
+                        repeated.folder
+                    ));
+                    error.set(false);
+                }
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                }
+            }
+            busy.set(false);
         });
     };
 
@@ -1626,6 +1696,9 @@ fn ControlApp() -> impl IntoView {
                             let edit_vehicle_type =
                                 RwSignal::new(session.vehicle_type.clone().unwrap_or_default());
                             let edit_token = session.token.clone();
+                            let ask_token = session.token.clone();
+                            let waiting_token = session.token.clone();
+                            let close_token = session.token.clone();
                             view! {
                                 <li>
                                     <div><strong>{move || live.get().map(|value| value.display_name)}</strong></div>
@@ -1792,6 +1865,55 @@ fn ControlApp() -> impl IntoView {
                                     >
                                         {move || strings(locale.get()).open_session_window}
                                     </button>
+                                    <button type="button" on:click=move |_| closing.set(Some(ask_token.clone()))>
+                                        {move || strings(locale.get()).close_trip}
+                                    </button>
+                                    <div hidden=move || closing.get().as_deref() != Some(waiting_token.as_str())>
+                                        <p class="note">{move || strings(locale.get()).close_trip_warning}</p>
+                                        <button
+                                            type="button"
+                                            on:click=move |_| {
+                                                closing.set(None);
+                                                let token = close_token.clone();
+                                                spawn_local(async move {
+                                                    let result = invoke::<ClosedTrip, _>(
+                                                        "close_trip",
+                                                        &serde_json::json!({
+                                                            "input": SessionInput { token: token.clone() }
+                                                        }),
+                                                    )
+                                                    .await;
+                                                    match result {
+                                                        Ok(closed) => {
+                                                            if selected_token.get_untracked() == token {
+                                                                selected_token.set(String::new());
+                                                                dashboard.set(None);
+                                                            }
+                                                            message.set(format!(
+                                                                "{} {}",
+                                                                strings(locale.get_untracked()).trip_closed,
+                                                                closed.folder
+                                                            ));
+                                                            error.set(false);
+                                                            status.set(Some(closed.status));
+                                                        }
+                                                        Err(problem) => {
+                                                            message.set(localize_problem(
+                                                                locale.get_untracked(),
+                                                                &problem,
+                                                            ));
+                                                            error.set(true);
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                        >
+                                            {move || strings(locale.get()).close_trip_confirm}
+                                        </button>
+                                        <button type="button" on:click=move |_| closing.set(None)>
+                                            {move || strings(locale.get()).remove_point_keep}
+                                        </button>
+                                    </div>
                                 </li>
                             }
                         }
@@ -1828,6 +1950,12 @@ fn ControlApp() -> impl IntoView {
                     </button>
                 </div>
                 <p class="note">{move || strings(locale.get()).open_package_hint}</p>
+                <div class="actions">
+                    <button type="button" on:click=repeat_archived disabled=move || busy.get()>
+                        {move || strings(locale.get()).repeat_trip}
+                    </button>
+                </div>
+                <p class="note">{move || strings(locale.get()).repeat_trip_hint}</p>
                 <div class="grid">
                     <label>
                         {move || strings(locale.get()).trip_folder}
