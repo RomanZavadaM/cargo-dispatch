@@ -39,6 +39,7 @@ Control est la seule source de vérité d'un trajet en cours. Il fournit au cond
 - le répartiteur modifie les points ouverts, en ajoute et saisit les kilomètres et le temps du trajet.
 - tracé routier du trajet en cours depuis un fichier GPX d'un autre service.
 - l'itinéraire du trajet en cours s'ouvre dans Google Maps et GraphHopper.
+- un trajet peut être clôturé dans l’archive locale **« Cargo Dispatch - Завершені рейси »** ; Control affiche le chemin exact du dossier. Un trajet terminé peut ensuite servir de base à un nouveau trajet répété sans modifier l’archive.
 
 **Planner**
 - fichier de commandes (JSON, pour l'humain et l'IA) ou saisie manuelle ; jusqu'à trois variantes d'itinéraire selon la capacité, choix et reprise dans le trajet ; la saisie est conservée.
@@ -78,7 +79,7 @@ Tous les programmes existent en українська, English, Français, Deutsc
 - L'internet mobile et le Gateway sur un réseau réel ne sont vérifiés qu'automatiquement.
 - Les paquets ne sont pas signés ; Android est un APK de débogage, iOS uniquement une version pour le simulateur Apple.
 - Après un redémarrage de Control, trajets et liens reviennent seuls ; la liaison s'active d'un clic. Pour le Gateway, saisissez d'abord de nouveau son adresse et son secret.
-- Le régulateur ne peut pas encore modifier les points ni les marquer comme faits.
+- Le répartiteur ne peut pas marquer les points comme faits ; cette action reste au conducteur.
 
 ## Compilation
 
