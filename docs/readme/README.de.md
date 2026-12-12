@@ -39,6 +39,7 @@ Control ist die einzige verbindliche Quelle für den Stand einer aktiven Tour. E
 - der Disponent ändert offene Punkte, fügt neue hinzu und trägt Kilometer und Zeit der Tour ein.
 - Straßenlinie für die laufende Tour aus einer GPX-Datei eines anderen Dienstes.
 - die Route der laufenden Tour öffnet sich in Google Maps und GraphHopper.
+- eine Tour kann in das lokale Archiv **„Cargo Dispatch - Завершені рейси“** abgeschlossen werden; Control zeigt den genauen Ordnerpfad. Eine abgeschlossene Tour kann später als Vorlage für eine neue Wiederholung dienen, ohne das Archiv zu verändern.
 
 **Planner**
 - Auftragsdatei (JSON, für Mensch und KI) oder Handeingabe; bis zu drei Routenvarianten unter Beachtung der Kapazität, Auswahl und Übernahme in die Tour; Eingaben bleiben erhalten.
@@ -78,7 +79,7 @@ Alle Programme gibt es in українська, English, Français, Deutsch, Esp
 - Mobiles Internet und das Gateway in einem echten Netz sind nur automatisch geprüft.
 - Die Pakete sind nicht signiert; Android ist ein Debug-APK, iOS nur ein Build für den Apple-Simulator.
 - Nach einem Neustart von Control sind Touren und Links wieder da; die Verbindung wird mit einem Klick aktiviert. Beim Gateway sind zuvor Adresse und Geheimnis erneut einzugeben.
-- Der Disponent kann Punkte noch nicht bearbeiten oder als erledigt markieren.
+- Der Disponent kann Punkte nicht als erledigt markieren; das bleibt eine Aktion des Fahrers.
 
 ## Build
 
