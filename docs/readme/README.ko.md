@@ -4,7 +4,7 @@
 
 화물 차량 배차 시스템입니다. 운행을 계획하고, 실행에 넘기고, 운전자와 연락하며, 실제 진행 상황을 기록합니다. 주 개발 언어는 **Rust**입니다.
 
-**안정 버전: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
+**안정 버전: [v0.9.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.9.0).** 개발은 계속되며, 테스트 빌드는 [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases)에 있습니다.
 
 ## 구성
 
