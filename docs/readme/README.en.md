@@ -39,6 +39,7 @@ Control is the only source of truth for an active trip. It serves the page, rout
 - the dispatcher edits open stops, adds new ones and enters the trip's kilometres and time.
 - a road line for the current trip from a GPX file of another service.
 - the current trip route opens in Google Maps and GraphHopper.
+- a trip can be closed into the local **“Cargo Dispatch - Завершені рейси”** archive; Control shows the exact folder path. A completed trip can later seed a new repeat trip without changing the archive.
 
 **Planner**
 - an order file (JSON, for people and AI) or manual entry; up to three route variants respecting capacity, choosing one and turning it into the trip; input is kept between starts.
@@ -78,7 +79,7 @@ All programs are available in українська, English, Français, Deutsch,
 - Mobile internet and the Gateway on a real network are verified by automated tests only.
 - Packages are unsigned; Android is a debug APK, iOS is an Apple Simulator build only.
 - After Control restarts, trips and links come back by themselves; sharing is switched on with one press. For the Gateway, enter its address and secret again first.
-- The dispatcher cannot edit stops or mark them as done yet.
+- The dispatcher cannot mark stops as done; completion remains a driver action.
 
 ## Building
 
