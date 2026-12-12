@@ -117,7 +117,8 @@ fn archive_trip_label(value: Option<&str>) -> String {
     let cleaned = raw
         .chars()
         .map(|ch| {
-            if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+            {
                 ' '
             } else {
                 ch
@@ -610,7 +611,12 @@ impl DesktopControlService {
             .lock()
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
             .get(&token)
-            .map(|session| (session.trip_id.clone(), session.operator_display_name.clone()))
+            .map(|session| {
+                (
+                    session.trip_id.clone(),
+                    session.operator_display_name.clone(),
+                )
+            })
             .ok_or_else(|| "Сесію не знайдено".to_owned())?;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -643,10 +649,7 @@ impl DesktopControlService {
         })
     }
 
-    async fn repeat_archived_trip(
-        &self,
-        input: RepeatTripInput,
-    ) -> Result<RepeatedTrip, String> {
+    async fn repeat_archived_trip(&self, input: RepeatTripInput) -> Result<RepeatedTrip, String> {
         let archive = PathBuf::from(input.archive_folder.trim());
         if archive.as_os_str().is_empty() {
             return Err("Потрібно вибрати папку завершеного рейсу".to_owned());
@@ -661,15 +664,21 @@ impl DesktopControlService {
         let destination = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
             let source = TripFolder::open_detected(&archive_for_task)
                 .map_err(|error| format!("Не вдалося відкрити завершений рейс: {error}"))?;
-            verify_archive(&archive_for_task, source.trip_id())
-                .map_err(|error| format!("Папка не є цілісним архівом завершеного рейсу: {error}"))?;
+            verify_archive(&archive_for_task, source.trip_id()).map_err(|error| {
+                format!("Папка не є цілісним архівом завершеного рейсу: {error}")
+            })?;
 
             let active_root = archive_for_task
                 .parent()
                 .and_then(Path::parent)
-                .ok_or_else(|| "Не вдалося визначити папку для нового активного рейсу".to_owned())?;
+                .ok_or_else(|| {
+                    "Не вдалося визначити папку для нового активного рейсу".to_owned()
+                })?;
             let destination = active_root.join(format!("cargo-trip-{new_trip_text}"));
-            if destination.try_exists().map_err(|error| error.to_string())? {
+            if destination
+                .try_exists()
+                .map_err(|error| error.to_string())?
+            {
                 return Err("Папка нового рейсу вже існує".to_owned());
             }
 
@@ -2404,9 +2413,7 @@ mod tests {
         assert!(closed.status.sessions.is_empty());
         assert!(!folder.exists());
         let archived = PathBuf::from(&closed.folder);
-        assert!(
-            archived.starts_with(workspace.path().join("Cargo Dispatch - Завершені рейси"))
-        );
+        assert!(archived.starts_with(workspace.path().join("Cargo Dispatch - Завершені рейси")));
         assert!(
             archived
                 .join("reports")
@@ -2425,7 +2432,8 @@ mod tests {
     async fn completed_trip_can_seed_a_fresh_repeat_without_changing_archive() {
         let workspace = tempfile::tempdir().expect("workspace");
         let (_, folder) = create_trip(workspace.path()).expect("trip");
-        let service = DesktopControlService::with_memory(workspace.path().join("control-state.json"));
+        let service =
+            DesktopControlService::with_memory(workspace.path().join("control-state.json"));
         let token = "closing-token-repeat01";
         let folder_path = folder.to_string_lossy().into_owned();
         service
