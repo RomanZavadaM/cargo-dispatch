@@ -9,8 +9,9 @@ use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ClosedTrip, ControlUiStatus, CreateManualTripInput,
     CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput,
     ListenerMode, MapService, OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput,
-    SaveDocumentInput, SavePointInput, SessionInput, StartGatewayInput, StartLanInput,
+    OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, RepeatTripInput,
+    RepeatedTrip, ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput,
+    StartGatewayInput, StartLanInput,
     TripDashboard, UpdateSessionMetadataInput, format_file_size, parse_coordinates, parse_figures,
     point_label,
 };
@@ -960,7 +961,12 @@ fn ControlApp() -> impl IntoView {
 
     Effect::new(move |_| {
         let shown = message.get();
-        if shown.is_empty() || error.get() {
+        let text = strings(locale.get());
+        if shown.is_empty()
+            || error.get()
+            || shown.starts_with(text.trip_closed)
+            || shown.starts_with(text.repeat_trip_created)
+        {
             return;
         }
         let hide = Closure::once_into_js(move || {
@@ -1111,6 +1117,67 @@ fn ControlApp() -> impl IntoView {
                 token.set(cargo_control_random_token());
             }
             set_status_result(result, strings(locale.get_untracked()).trip_registered);
+        });
+    };
+
+    let repeat_archived = move |_| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            let picked = invoke::<Option<String>, _>("pick_trip_folder", &serde_json::json!({})).await;
+            let archive_folder = match picked {
+                Ok(Some(path)) => path,
+                Ok(None) => {
+                    busy.set(false);
+                    return;
+                }
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                    busy.set(false);
+                    return;
+                }
+            };
+            let created_token = cargo_control_random_token();
+            let input = RepeatTripInput {
+                archive_folder,
+                token: created_token.clone(),
+                trip_id: cargo_control_random_id(),
+            };
+            match invoke::<RepeatedTrip, _>(
+                "repeat_archived_trip",
+                &serde_json::json!({ "input": input }),
+            )
+            .await
+            {
+                Ok(repeated) => {
+                    status.set(Some(repeated.status));
+                    selected_token.set(repeated.token.clone());
+                    match load_dashboard(repeated.token).await {
+                        Ok(current) => dashboard.set(Some(current)),
+                        Err(problem) => {
+                            message.set(localize_problem(locale.get_untracked(), &problem));
+                            error.set(true);
+                            busy.set(false);
+                            return;
+                        }
+                    }
+                    dialog.set(None);
+                    message.set(format!(
+                        "{} {}",
+                        strings(locale.get_untracked()).repeat_trip_created,
+                        repeated.folder
+                    ));
+                    error.set(false);
+                }
+                Err(problem) => {
+                    message.set(localize_problem(locale.get_untracked(), &problem));
+                    error.set(true);
+                }
+            }
+            busy.set(false);
         });
     };
 
@@ -1883,6 +1950,12 @@ fn ControlApp() -> impl IntoView {
                     </button>
                 </div>
                 <p class="note">{move || strings(locale.get()).open_package_hint}</p>
+                <div class="actions">
+                    <button type="button" on:click=repeat_archived disabled=move || busy.get()>
+                        {move || strings(locale.get()).repeat_trip}
+                    </button>
+                </div>
+                <p class="note">{move || strings(locale.get()).repeat_trip_hint}</p>
                 <div class="grid">
                     <label>
                         {move || strings(locale.get()).trip_folder}
