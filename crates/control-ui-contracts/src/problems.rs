@@ -57,10 +57,16 @@ const FRAGMENTS: &[(&str, ProblemKind)] = &[
     ),
     ("Папка нового рейсу вже існує", ProblemKind::TripFolder),
     ("відкрити завершений рейс", ProblemKind::TripFolder),
-    ("цілісним архівом завершеного рейсу", ProblemKind::TripFolder),
+    (
+        "цілісним архівом завершеного рейсу",
+        ProblemKind::TripFolder,
+    ),
     ("створити повторний рейс", ProblemKind::TripFolder),
     ("зберегти назву повторного рейсу", ProblemKind::TripFolder),
-    ("виконати створення повторного рейсу", ProblemKind::TripFolder),
+    (
+        "виконати створення повторного рейсу",
+        ProblemKind::TripFolder,
+    ),
     (
         "визначити папку для нового активного рейсу",
         ProblemKind::TripFolder,
