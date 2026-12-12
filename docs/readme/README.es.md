@@ -39,6 +39,7 @@ Control es la única fuente de verdad de un viaje activo. Entrega al conductor l
 - el despachador cambia los puntos abiertos, añade otros e introduce los kilómetros y el tiempo del viaje.
 - línea de carretera del viaje actual desde un archivo GPX de otro servicio.
 - la ruta del viaje actual se abre en Google Maps y GraphHopper.
+- un viaje puede cerrarse en el archivo local **«Cargo Dispatch - Завершені рейси»**; Control muestra la ruta exacta de la carpeta. Un viaje terminado puede usarse más tarde como base de un nuevo viaje repetido sin modificar el archivo.
 
 **Planner**
 - archivo de pedidos (JSON, para personas e IA) o entrada manual; hasta tres variantes de ruta según la capacidad, elección y paso al viaje; lo escrito se conserva.
@@ -78,7 +79,7 @@ Todos los programas están en українська, English, Français, Deutsch,
 - Internet móvil y el Gateway en una red real solo se han verificado automáticamente.
 - Los paquetes no están firmados; Android es un APK de depuración e iOS solo una compilación para el simulador de Apple.
 - Tras reiniciar Control, los viajes y enlaces vuelven solos; la conexión se activa con una pulsación. Para Gateway, antes hay que volver a introducir su dirección y su secreto.
-- El despachador todavía no puede editar puntos ni marcarlos como hechos.
+- El despachador no puede marcar puntos como hechos; esa acción sigue correspondiendo al conductor.
 
 ## Compilación
 
