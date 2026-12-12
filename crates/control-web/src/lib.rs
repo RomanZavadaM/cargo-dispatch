@@ -1512,7 +1512,7 @@ impl ControlBrowserState {
         let completed = folder
             .parent()
             .unwrap_or(std::path::Path::new("."))
-            .join("completed");
+            .join("Cargo Dispatch - Завершені рейси");
         let archived = trip.archive(&completed, archive_name, completed_at_unix_ms);
         if archived.is_err()
             && let Ok(kept) = TripFolder::open(&folder, trip_id)
