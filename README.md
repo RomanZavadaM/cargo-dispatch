@@ -4,7 +4,7 @@
 
 Диспетчеризація вантажного парку: планування рейсу, передача його в роботу, зв'язок із водієм і фактичне виконання. Основна мова розробки — **Rust**.
 
-**Стабільна версія: [v0.8.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.8.0).** Розробка триває; тестові випуски — на сторінці [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Стабільна версія: [v0.9.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.9.0).** Розробка триває; тестові випуски — на сторінці [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Склад
 
