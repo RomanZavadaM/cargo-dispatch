@@ -2442,7 +2442,7 @@ mod tests {
             .await
             .expect("closed");
         let archive = PathBuf::from(&closed.folder);
-        let before = fs::read(archive.join("reports").join("SHA256SUMS")).expect("checksums");
+        let before = fs::read(archive.join("checksums").join("sha256.txt")).expect("checksums");
 
         let repeated = service
             .repeat_archived_trip(RepeatTripInput {
@@ -2454,7 +2454,7 @@ mod tests {
             .expect("repeat");
         assert!(archive.is_dir());
         assert_eq!(
-            fs::read(archive.join("reports").join("SHA256SUMS")).expect("checksums"),
+            fs::read(archive.join("checksums").join("sha256.txt")).expect("checksums"),
             before
         );
         let dashboard = service.dashboard(&repeated.token).expect("dashboard");
