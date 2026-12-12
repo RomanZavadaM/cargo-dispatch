@@ -9,11 +9,10 @@ use cargo_dispatch_control_ui_contracts::{
     AccessGuide, AccessStep, ClosedTrip, ControlUiStatus, CreateManualTripInput,
     CreateManualTripPointInput, DashboardDocumentDirection, DashboardPoint, DispatchFiguresInput,
     ListenerMode, MapService, OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute,
-    OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, RepeatTripInput,
-    RepeatedTrip, ReorderRouteInput, SaveDocumentInput, SavePointInput, SessionInput,
-    StartGatewayInput, StartLanInput,
-    TripDashboard, UpdateSessionMetadataInput, format_file_size, parse_coordinates, parse_figures,
-    point_label,
+    OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput,
+    RepeatTripInput, RepeatedTrip, SaveDocumentInput, SavePointInput, SessionInput,
+    StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size,
+    parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -1126,7 +1125,8 @@ fn ControlApp() -> impl IntoView {
         }
         busy.set(true);
         spawn_local(async move {
-            let picked = invoke::<Option<String>, _>("pick_trip_folder", &serde_json::json!({})).await;
+            let picked =
+                invoke::<Option<String>, _>("pick_trip_folder", &serde_json::json!({})).await;
             let archive_folder = match picked {
                 Ok(Some(path)) => path,
                 Ok(None) => {
