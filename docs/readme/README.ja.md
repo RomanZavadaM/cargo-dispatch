@@ -4,7 +4,7 @@
 
 貨物車両の配車システムです。運行を計画し、実行に引き渡し、ドライバーと連絡を取り、実際の経過を記録します。主な開発言語は **Rust** です。
 
-**安定版：[v0.9.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.9.0)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
+**安定版：[v0.9.1](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.9.1)。** 開発は継続中で、テスト版は [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases) にあります。
 
 ## 構成
 
