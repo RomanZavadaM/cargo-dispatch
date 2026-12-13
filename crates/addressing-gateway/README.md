@@ -13,7 +13,11 @@ The gateway is deliberately thin:
 - does not persist trip state, documents, media, locations, or history;
 - forgets all sessions on restart.
 
-This r1 transport buffers one request/response in RAM and defaults to 64 MiB. It is suitable for page/API/photo/document testing. Streaming/chunked relay for large video is the next transport step.
+This r1 transport buffers one request/response in RAM and defaults to 64 MiB. It is suitable for page/API/photo/document testing.
+
+> **Architecture status:** this relay is the current implemented internet path, not the intended final topology. The target design keeps Gateway as addressing/signaling support, uses a direct Control ↔ Driver channel when possible, and TURN as a fallback. WebRTC/signaling/STUN/TURN are not implemented in `main` yet. Do not treat Gateway as durable storage or as the source of trip state.
+
+Large-video streaming/chunking through the relay remains a later transport improvement.
 
 ## Server environment
 
