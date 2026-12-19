@@ -524,8 +524,8 @@ fn row(key: K) -> [&'static str; 8] {
         K::FiguresNote => [
             "У пакет рейсу йдуть значення для поточного маршруту. Без кілометрів передається відстань по прямій, без часу — час не передається.",
             "The trip package takes the values of the current route. Without kilometres it gets the straight-line distance; without a time, no time.",
-            "Ins Fahrtpaket kommen die Werte der aktuellen Route. Ohne Kilometer wird die Luftlinie übernommen, ohne Zeit keine Zeit.",
-            "Le paquet de voyage reprend les valeurs de l’itinéraire actuel. Sans kilomètres, la distance à vol d’oiseau ; sans temps, aucun temps.",
+            "Ins Tourpaket kommen die Werte der aktuellen Route. Ohne Kilometer wird die Luftlinie übernommen, ohne Zeit keine Zeit.",
+            "Le paquet de trajet reprend les valeurs de l’itinéraire actuel. Sans kilomètres, la distance à vol d’oiseau ; sans temps, aucun temps.",
             "El paquete del viaje toma los valores de la ruta actual. Sin kilómetros va la distancia en línea recta; sin tiempo, ninguno.",
             "운행 패키지에는 현재 경로의 값이 들어갑니다. 거리가 없으면 직선거리가, 시간이 없으면 시간은 빠집니다.",
             "運行パッケージには現在の経路の値が入ります。距離がなければ直線距離、時間がなければ時間は含まれません。",

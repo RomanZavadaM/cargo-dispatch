@@ -1,21 +1,40 @@
 package com.romanzavada.cargodispatch.driver
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.romanzavada.cargodispatch.driver.model.LocationUpdate
 
-class ForegroundLocationProvider(context: Context) {
+/**
+ * The best enabled source of positions this application may use. GPS needs the
+ * precise permission: with the approximate one alone the system throws.
+ */
+internal fun usableLocationProvider(context: Context, manager: LocationManager): String? {
+    val precise = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+    return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        .filter { precise || it != LocationManager.GPS_PROVIDER }
+        .firstOrNull { provider ->
+            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+}
+
+class ForegroundLocationProvider(private val context: Context) {
     private val manager = context.getSystemService(LocationManager::class.java)
 
     @SuppressLint("MissingPermission")
     fun current(onResult: (Result<LocationUpdate>) -> Unit) {
-        val provider = preferredProvider()
+        val provider = usableLocationProvider(context, manager)
         if (provider == null) {
             onResult(Result.failure(IllegalStateException("No enabled location provider")))
             return
@@ -51,12 +70,6 @@ class ForegroundLocationProvider(context: Context) {
             Looper.getMainLooper(),
         )
     }
-
-    private fun preferredProvider(): String? =
-        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .firstOrNull { provider ->
-                runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
-            }
 
     private fun Location.toUpdate(): LocationUpdate =
         LocationUpdate(

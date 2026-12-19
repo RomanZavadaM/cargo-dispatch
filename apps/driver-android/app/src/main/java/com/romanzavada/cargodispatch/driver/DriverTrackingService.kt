@@ -97,12 +97,7 @@ class DriverTrackingService : Service() {
     private fun startLocationUpdates() {
         if (listener != null) return
 
-        val provider = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-        ).firstOrNull { candidate ->
-            runCatching { locationManager.isProviderEnabled(candidate) }.getOrDefault(false)
-        } ?: run {
+        val provider = usableLocationProvider(this, locationManager) ?: run {
             stopSelf()
             return
         }

@@ -112,8 +112,9 @@ private fun DriverScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val sessionPreferences = remember { SessionPreferences(context.applicationContext) }
     val locationProvider = remember { ForegroundLocationProvider(context.applicationContext) }
-    var pendingSave by remember { mutableStateOf<DriverDocument?>(null) }
-    var pendingCapture by remember { mutableStateOf<PendingCapture?>(null) }
+    // Saved: turning the phone in the camera or the file picker recreates this screen.
+    var pendingSaveId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingCaptureUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var attachPointId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmPoint by remember { mutableStateOf<DriverPoint?>(null) }
 
@@ -126,8 +127,8 @@ private fun DriverScreen(
     val saveDocument = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("*/*"),
     ) { uri ->
-        val selected = pendingSave
-        pendingSave = null
+        val selected = state.trip?.documents?.firstOrNull { it.documentId == pendingSaveId }
+        pendingSaveId = null
         if (uri != null && selected != null) {
             viewModel.download(selected) { file ->
                 runCatching {
@@ -164,27 +165,28 @@ private fun DriverScreen(
     val takePhoto = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { success ->
-        val capture = pendingCapture
-        pendingCapture = null
-        if (success && capture != null) {
-            send { capture.readUpload(context) }
+        val uri = pendingCaptureUri
+        pendingCaptureUri = null
+        if (success && uri != null) {
+            send { PendingCapture(uri, CaptureKind.Photo).readUpload(context) }
         }
     }
 
     val captureVideo = rememberLauncherForActivityResult(
         ActivityResultContracts.CaptureVideo(),
     ) { success ->
-        val capture = pendingCapture
-        pendingCapture = null
-        if (success && capture != null) {
-            send { capture.readUpload(context) }
+        val uri = pendingCaptureUri
+        pendingCaptureUri = null
+        if (success && uri != null) {
+            send { PendingCapture(uri, CaptureKind.Video).readUpload(context) }
         }
     }
 
+    // Android 12 ignores a request for the precise position alone.
     val locationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants.values.any { it }) {
             locationProvider.current { result ->
                 result
                     .onSuccess(viewModel::sendLocation)
@@ -255,9 +257,13 @@ private fun DriverScreen(
         (launchSession ?: sessionPreferences.load())?.let(viewModel::restoreSession)
     }
 
-    LaunchedEffect(state.connectedBaseUrl) {
-        if (state.connectedBaseUrl != null) {
-            sessionPreferences.save(state.driverUrl, state.emulatorMode)
+    LaunchedEffect(state.connectedDriverUrl, state.connectedBaseUrl) {
+        state.connectedDriverUrl?.let { connected ->
+            sessionPreferences.save(connected, state.emulatorMode)
+            // Tracking reads the saved trip: it must follow the driver to a new one.
+            if (DriverTrackingState.active.value) {
+                startTrackingService()
+            }
         }
     }
 
@@ -332,6 +338,7 @@ private fun DriverScreen(
                     connect = viewModel::connect,
                     refresh = viewModel::refresh,
                     disconnect = {
+                        stopTracking()
                         sessionPreferences.clear()
                         viewModel.disconnect()
                     },
@@ -386,7 +393,12 @@ private fun DriverScreen(
                         state = state,
                         trackingActive = trackingActive,
                         requestLocation = {
-                            locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                            locationPermission.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                ),
+                            )
                         },
                         startTracking = requestTrackingStart,
                         stopTracking = stopTracking,
@@ -407,16 +419,16 @@ private fun DriverScreen(
                         },
                         capturePhoto = {
                             val capture = createCapture(context, CaptureKind.Photo)
-                            pendingCapture = capture
+                            pendingCaptureUri = capture.uri
                             takePhoto.launch(capture.uri)
                         },
                         captureVideo = {
                             val capture = createCapture(context, CaptureKind.Video)
-                            pendingCapture = capture
+                            pendingCaptureUri = capture.uri
                             captureVideo.launch(capture.uri)
                         },
                         save = { selected ->
-                            pendingSave = selected
+                            pendingSaveId = selected.documentId
                             saveDocument.launch(selected.originalName)
                         },
                     )

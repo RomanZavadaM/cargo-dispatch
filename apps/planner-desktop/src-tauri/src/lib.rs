@@ -61,6 +61,8 @@ struct PlannerState {
     points: BTreeMap<PointId, ManualPoint>,
     next_serial: u64,
     last_export_version: u64,
+    /// The trip of the exported versions; unknown before the first export.
+    exported_trip: Option<[u8; 16]>,
 }
 
 impl Default for PlannerState {
@@ -70,6 +72,7 @@ impl Default for PlannerState {
             points: BTreeMap::new(),
             next_serial: 2,
             last_export_version: 0,
+            exported_trip: None,
         }
     }
 }
@@ -97,6 +100,9 @@ enum PlannerDraftEvent {
     ExportedPackage {
         trip_version: u64,
         working_route_revision: u64,
+        /// Journals up to 0.9.1 have none: see `legacy_trip_id_bytes`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trip_id: Option<[u8; 16]>,
     },
 }
 
@@ -302,6 +308,7 @@ impl PlannerDesktopService {
             planning_basis,
             typed_left_out,
             last_export_version,
+            exported_trip,
         ) = {
             let state = self
                 .inner
@@ -373,10 +380,14 @@ impl PlannerDesktopService {
                 planning_basis,
                 typed_left_out,
                 state.last_export_version,
+                state.exported_trip,
             )
         };
 
-        let trip_id = TripId::from_bytes(trip_id_bytes(working_route_id))
+        // Later versions stay versions of the same trip.
+        let trip_bytes =
+            exported_trip.unwrap_or_else(|| trip_id_bytes(working_route_id, self.operator_id));
+        let trip_id = TripId::from_bytes(trip_bytes)
             .map_err(|error| format!("Could not create trip id: {error}"))?;
         let next_version = last_export_version
             .checked_add(1)
@@ -430,6 +441,7 @@ impl PlannerDesktopService {
             let event = PlannerDraftEvent::ExportedPackage {
                 trip_version: trip_version.get(),
                 working_route_revision: revision,
+                trip_id: Some(trip_bytes),
             };
             let mut candidate = state.clone();
             apply_event(&mut candidate, &event)?;
@@ -509,7 +521,18 @@ fn recover_journal(path: &Path) -> Result<PlannerState, String> {
 
     // A crash can leave only the final append without its newline. Because a command
     // is acknowledged only after write + flush + sync_data, that incomplete tail was
-    // never committed and is intentionally ignored during recovery.
+    // never committed and is intentionally ignored during recovery. It is also cut
+    // off: the next record would otherwise continue the broken line.
+    if line_start < bytes.len() {
+        OpenOptions::new()
+            .write(true)
+            .open(path)
+            .and_then(|file| {
+                file.set_len(line_start as u64)?;
+                file.sync_data()
+            })
+            .map_err(|error| format!("Could not write Planner journal: {error}"))?;
+    }
     Ok(state)
 }
 
@@ -521,6 +544,7 @@ fn apply_event(state: &mut PlannerState, event: &PlannerDraftEvent) -> Result<()
                 .map_err(|error| format!("Could not recover manual route: {error:?}"))?;
             state.points.clear();
             state.last_export_version = 0;
+            state.exported_trip = None;
         }
         PlannerDraftEvent::AddPoint {
             point_serial,
@@ -600,6 +624,7 @@ fn apply_event(state: &mut PlannerState, event: &PlannerDraftEvent) -> Result<()
         PlannerDraftEvent::ExportedPackage {
             trip_version,
             working_route_revision,
+            trip_id,
         } => {
             if *working_route_revision != state.route.current_revision {
                 return Err(
@@ -616,6 +641,8 @@ fn apply_event(state: &mut PlannerState, event: &PlannerDraftEvent) -> Result<()
                 ));
             }
             state.last_export_version = *trip_version;
+            state.exported_trip =
+                Some(trip_id.unwrap_or_else(|| legacy_trip_id_bytes(state.route.working_route_id)));
         }
     }
     Ok(())
@@ -683,7 +710,16 @@ fn unix_time_ms() -> Result<u64, String> {
     u64::try_from(millis).map_err(|_| "System time does not fit package timestamp".to_owned())
 }
 
-fn trip_id_bytes(route_id: WorkingRouteId) -> [u8; 16] {
+/// The route number starts anew on every computer, so the trip also carries a
+/// part of the operator id: trips of two Planners are never taken for one.
+fn trip_id_bytes(route_id: WorkingRouteId, operator_id: OperatorId) -> [u8; 16] {
+    let mut bytes = legacy_trip_id_bytes(route_id);
+    bytes[1..8].copy_from_slice(&operator_id.as_bytes()[9..]);
+    bytes
+}
+
+/// The trip id of packages exported by versions up to 0.9.1.
+fn legacy_trip_id_bytes(route_id: WorkingRouteId) -> [u8; 16] {
     let mut bytes = route_id.as_bytes();
     bytes[0] = 0x54;
     bytes
@@ -1430,6 +1466,38 @@ mod tests {
         let view = recovered.status().expect("status");
         assert_eq!(view, expected);
 
+        // What is added after the recovery survives the next start too.
+        let continued = recovered
+            .add_point(point("After the crash", 49.8430, 24.0360))
+            .expect("next point");
+        drop(recovered);
+        let again = PlannerDesktopService::open(path.clone()).expect("open again");
+        assert_eq!(again.status().expect("status"), continued);
+
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn trips_of_two_planners_differ_and_an_older_export_keeps_its_trip() {
+        let route = route_id(1);
+        let first = OperatorId::from_bytes(id_bytes(0x4f, 0x1122_3344)).expect("operator");
+        let second = OperatorId::from_bytes(id_bytes(0x4f, 0x1122_3345)).expect("operator");
+        assert_ne!(trip_id_bytes(route, first), trip_id_bytes(route, second));
+        assert_ne!(
+            trip_id_bytes(route, first),
+            trip_id_bytes(route_id(2), first)
+        );
+
+        // A record as 0.9.1 wrote it.
+        let record: PlannerDraftEvent = serde_json::from_str(
+            r#"{"type":"exported_package","trip_version":1,"working_route_revision":1}"#,
+        )
+        .expect("older record");
+        let mut state = PlannerState::default();
+        apply_event(&mut state, &record).expect("applied");
+        assert_eq!(
+            state.exported_trip,
+            Some(legacy_trip_id_bytes(state.route.working_route_id))
+        );
     }
 }

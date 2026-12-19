@@ -423,6 +423,21 @@ fn write_execution_summary(root: &Path, summary: &ExecutionSummary) -> io::Resul
     publish(temporary, &destination)
 }
 
+/// Removes the report and checksums of a close that did not finish. Without
+/// this the trip could neither be closed again nor opened as an active one.
+pub fn discard_unfinished_close(folder: &Path) -> io::Result<()> {
+    for (directory, file) in [
+        ("reports", "execution_summary.json"),
+        ("checksums", "sha256.txt"),
+    ] {
+        match fs::remove_file(folder.join(directory).join(file)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn parse_hash_hex(value: &str) -> io::Result<[u8; 32]> {
     if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(invalid("invalid SHA-256 in checksum index"));
@@ -1797,11 +1812,16 @@ impl TripFolder {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
-        write_execution_summary(&fresh.path, &summary)?;
-        write_checksums(&fresh.path)?;
-        verify_checksums(&fresh.path)?;
-
-        fs::rename(&fresh.path, &destination)?;
+        discard_unfinished_close(&fresh.path)?;
+        let moved = write_execution_summary(&fresh.path, &summary)
+            .and_then(|()| write_checksums(&fresh.path))
+            .and_then(|()| verify_checksums(&fresh.path))
+            .and_then(|()| fs::rename(&fresh.path, &destination));
+        if let Err(error) = moved {
+            // The trip stays active and can be closed again later.
+            let _ = discard_unfinished_close(&fresh.path);
+            return Err(error);
+        }
         let verified = verify_archive(&destination, self.trip)?;
         if verified != summary {
             return Err(invalid("completed trip summary changed during archive"));
@@ -2793,6 +2813,25 @@ mod tests {
         assert!(TripFolder::open(&folder_b, trip_b).is_err());
         assert!(TripFolder::open(&folder_a, trip_a).is_ok());
 
+        Ok(())
+    }
+
+    #[test]
+    fn an_interrupted_close_does_not_lock_the_trip() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let package = tmp.path().join("interrupted.zip");
+        let folder = tmp.path().join("interrupted");
+        let (trip, route) = create_test_package(&package, 60, 70)?;
+        let mut control = TripFolder::import(&folder, &package)?;
+        // What a close leaves behind when the folder could not be moved.
+        write_execution_summary(&folder, &control.execution_summary(100)?)?;
+        write_checksums(&folder)?;
+
+        control.complete(route[0].point_id)?;
+        let archived = control.archive(&tmp.path().join("completed"), "closed", 200)?;
+        let summary = verify_archive(&archived, trip)?;
+        assert_eq!(summary.completed_at_unix_ms, 200);
+        assert_eq!(summary.completed_point_ids, vec![route[0].point_id]);
         Ok(())
     }
 

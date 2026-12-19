@@ -7,6 +7,7 @@ import com.romanzavada.cargodispatch.driver.model.DriverTrip
 import com.romanzavada.cargodispatch.driver.model.LocationUpdate
 import com.romanzavada.cargodispatch.driver.model.RouteOrderRequest
 import com.romanzavada.cargodispatch.driver.model.UploadStatus
+import com.romanzavada.cargodispatch.driver.model.withKnownLine
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -34,8 +35,18 @@ class ControlApi(
         }
     }
 
-    suspend fun trip(): DriverTrip =
-        requestJson("GET", "/api/trip/$token")
+    /** The last trip that carried a road line. */
+    @Volatile
+    private var lineSource: DriverTrip? = null
+
+    suspend fun trip(): DriverTrip {
+        val known = lineSource
+        val query = known?.roadLineTag?.let { "?line=$it" }.orEmpty()
+        val received: DriverTrip = requestJson("GET", "/api/trip/$token$query")
+        val trip = received.withKnownLine(known)
+        lineSource = trip.takeIf { it.roadGeometry != null && it.roadLineTag != null }
+        return trip
+    }
 
     suspend fun complete(pointId: String): DriverTrip =
         requestJson("POST", "/api/trip/$token/complete/$pointId")

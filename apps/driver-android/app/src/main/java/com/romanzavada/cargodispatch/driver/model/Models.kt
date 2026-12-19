@@ -88,10 +88,21 @@ data class DriverTrip(
     val points: List<DriverPoint>,
     @SerialName("road_geometry")
     val roadGeometry: DriverRoadGeometry? = null,
+    /** Names the road line, so that Control does not send the same line again. */
+    @SerialName("road_line_tag")
+    val roadLineTag: String? = null,
     val documents: List<DriverDocument> = emptyList(),
     @SerialName("latest_location")
     val latestLocation: DriverLocation? = null,
 )
+
+/** The trip with the line received earlier, when Control left it out as known. */
+fun DriverTrip.withKnownLine(earlier: DriverTrip?): DriverTrip =
+    if (roadGeometry == null && roadLineTag != null && roadLineTag == earlier?.roadLineTag) {
+        copy(roadGeometry = earlier.roadGeometry)
+    } else {
+        this
+    }
 
 @Serializable
 data class RouteOrderRequest(

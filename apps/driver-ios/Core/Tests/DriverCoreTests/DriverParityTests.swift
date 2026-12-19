@@ -38,4 +38,5 @@ func onlyRefusalsThatRepeatingCannotFixArePermanent() {
     #expect(DriverProblem.fromStatus(404) == .linkExpired)
     #expect(DriverProblem.fromStatus(413) == .fileTooLarge)
     #expect(DriverProblem.fromStatus(500) == .unknown)
+    #expect(DriverProblem.fromStatus(503) == .noConnection)
 }

@@ -29,6 +29,7 @@ pub enum ProblemKind {
     LocalRouteEdits,
     RouteFile,
     MapRoute,
+    ClosedTrip,
 }
 
 /// Fragments of service messages. The first match wins.
@@ -47,13 +48,13 @@ const FRAGMENTS: &[(&str, ProblemKind)] = &[
     ("пакет", ProblemKind::Package),
     ("Некоректна LAN-адреса", ProblemKind::Sharing),
     ("Некоректні налаштування Gateway", ProblemKind::Gateway),
-    ("Session token має містити", ProblemKind::SessionCode),
-    ("Цей token уже", ProblemKind::AlreadyRegistered),
+    ("Код сесії має містити", ProblemKind::SessionCode),
+    ("Цей код сесії вже", ProblemKind::AlreadyRegistered),
     ("Цей рейс уже", ProblemKind::AlreadyRegistered),
-    ("Це завершений рейс", ProblemKind::TripIncomplete),
+    ("Це завершений рейс", ProblemKind::ClosedTrip),
     (
         "Потрібно вибрати папку завершеного рейсу",
-        ProblemKind::TripIncomplete,
+        ProblemKind::ClosedTrip,
     ),
     ("Папка нового рейсу вже існує", ProblemKind::TripFolder),
     ("відкрити завершений рейс", ProblemKind::TripFolder),
@@ -94,15 +95,12 @@ const FRAGMENTS: &[(&str, ProblemKind)] = &[
     ("фактичний контекст рейсу", ProblemKind::TripData),
     ("прочитати рейс", ProblemKind::TripData),
     ("зберегти дані сесії", ProblemKind::TripData),
-    ("створити browser session", ProblemKind::TripData),
+    ("підключити рейс до сторінки водія", ProblemKind::TripData),
     ("не прийняв нову черговість", ProblemKind::TripData),
-    ("Browser listener", ProblemKind::Sharing),
-    ("запустити loopback", ProblemKind::Sharing),
-    ("запустити LAN", ProblemKind::Sharing),
-    ("зупинити listener", ProblemKind::Sharing),
+    ("Зв'язок з водіями вже", ProblemKind::Sharing),
+    ("увімкнути зв'язок", ProblemKind::Sharing),
+    ("вимкнути зв'язок з водіями", ProblemKind::Sharing),
     ("Gateway", ProblemKind::Gateway),
-    ("внутрішній Control listener", ProblemKind::Gateway),
-    ("публічний Driver URL", ProblemKind::Gateway),
     ("файл", ProblemKind::Files),
     ("Файл", ProblemKind::Files),
     ("шлях збереження", ProblemKind::Files),
@@ -184,6 +182,16 @@ fn texts(kind: ProblemKind) -> [&'static str; 8] {
             "운행 폴더를 지정하고, 새 운행에는 이름 있는 지점을 하나 이상 추가하세요.",
             "運行フォルダーを指定し、新しい運行には名前付きの地点を1つ以上追加してください。",
             "请选择行程文件夹；新行程至少需要一个有名称的地点。",
+        ],
+        ProblemKind::ClosedTrip => [
+            "Це завершений рейс. Для нового рейсу з тим самим маршрутом виберіть «Повторити завершений рейс» і його папку.",
+            "This is a completed trip. For a new trip with the same route, use “Repeat a completed trip” and choose its folder.",
+            "Dies ist eine abgeschlossene Tour. Für eine neue Tour mit derselben Route nutzen Sie „Abgeschlossene Tour wiederholen“ und wählen ihren Ordner.",
+            "Ce trajet est terminé. Pour un nouveau trajet sur le même itinéraire, utilisez « Répéter un trajet terminé » et choisissez son dossier.",
+            "Este viaje está terminado. Para un viaje nuevo con la misma ruta, use «Repetir un viaje terminado» y elija su carpeta.",
+            "완료된 운행입니다. 같은 경로로 새 운행을 만들려면 ‘완료된 운행 반복’을 누르고 해당 폴더를 선택하세요.",
+            "これは完了した運行です。同じルートの新しい運行は「完了した運行を繰り返す」で、そのフォルダーを選んで作成します。",
+            "这是已完成的行程。要用相同路线新建行程，请使用“重复已完成行程”并选择其文件夹。",
         ],
         ProblemKind::SessionsUnavailable => [
             "Рейс у Control не знайдено або список рейсів тимчасово недоступний.",
@@ -417,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_busy_port_is_explained_in_every_language() {
-        let raw = "Не вдалося запустити LAN test mode: Only one usage of each socket address \
+        let raw = "Не вдалося увімкнути зв'язок у локальній мережі: Only one usage of each socket address \
                    (protocol/network address/port) is normally permitted. (os error 10048)";
         for locale in LOCALES {
             let shown = localize_problem(locale, raw, "fallback");
@@ -425,7 +433,7 @@ mod tests {
             assert!(shown.contains("Control"), "{locale}: {shown}");
         }
         assert_eq!(
-            classify_problem("Не вдалося запустити loopback: Address already in use (os error 98)"),
+            classify_problem("Не вдалося увімкнути зв'язок на цьому комп'ютері: Address already in use (os error 98)"),
             Some(ProblemKind::PortBusy)
         );
     }
@@ -449,6 +457,7 @@ mod tests {
             ("Некоректні налаштування Gateway: x", ProblemKind::Gateway),
             ("Некоректна координата широта", ProblemKind::InvalidInput),
             ("Control не прийняв файл: x", ProblemKind::Files),
+            ("Це завершений рейс. x", ProblemKind::ClosedTrip),
         ] {
             assert_eq!(classify_problem(message), Some(kind), "{message}");
         }

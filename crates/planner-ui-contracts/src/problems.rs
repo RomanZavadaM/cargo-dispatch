@@ -222,7 +222,7 @@ fn texts(kind: ProblemKind) -> [&'static str; 7] {
             "请检查输入的公里数和时间（时:分），或清空该栏。",
         ],
         ProblemKind::Place => [
-            "Не знайшов точку. Вставте посилання на місце з Google Maps або його координати.",
+            "Точку не знайдено. Вставте посилання на місце з Google Maps або його координати.",
             "Kein Punkt gefunden. Fügen Sie den Link zum Ort aus Google Maps oder seine Koordinaten ein.",
             "Aucun point trouvé. Collez le lien du lieu depuis Google Maps ou ses coordonnées.",
             "No se encontró el punto. Pegue el enlace del lugar de Google Maps o sus coordenadas.",

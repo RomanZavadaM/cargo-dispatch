@@ -172,6 +172,8 @@ public actor ControlAPI: FileTransferAPI {
     private let session: URLSession
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
+    /// The last trip that carried a road line.
+    private var lineSource: DriverTrip?
 
     public init(
         baseURL: URL,
@@ -186,7 +188,15 @@ public actor ControlAPI: FileTransferAPI {
     }
 
     public func trip() async throws -> DriverTrip {
-        try await requestJSON(path: "/api/trip/\(token)", method: "GET")
+        let known = lineSource
+        let received: DriverTrip = try await requestJSON(
+            path: "/api/trip/\(token)",
+            method: "GET",
+            query: known?.roadLineTag.map { [URLQueryItem(name: "line", value: $0)] } ?? []
+        )
+        let trip = received.withKnownLine(known)
+        lineSource = trip.roadGeometry != nil && trip.roadLineTag != nil ? trip : nil
+        return trip
     }
 
     public func complete(pointId: String) async throws -> DriverTrip {

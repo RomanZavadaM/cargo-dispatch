@@ -29,6 +29,8 @@ const MAX_RELAY_BYTES: usize = 512 * 1024 * 1024;
 const POLL_HTTP_TIMEOUT: Duration = Duration::from_secs(35);
 const REQUEST_HTTP_TIMEOUT: Duration = Duration::from_secs(95);
 const RETRY_DELAY: Duration = Duration::from_secs(1);
+/// Leaving must not hold the window when the gateway does not answer.
+const UNREGISTER_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone)]
 pub struct GatewayRelayConfig {
@@ -207,6 +209,7 @@ impl ControlGatewayClient {
             .gateway_http
             .delete(url)
             .bearer_auth(&self.config.control_secret)
+            .timeout(UNREGISTER_TIMEOUT)
             .send()
             .await?;
         match response.status() {
@@ -349,11 +352,15 @@ impl ControlGatewayClient {
         shutdown: watch::Receiver<bool>,
     ) -> Result<(), GatewayClientError> {
         while !*shutdown.borrow() {
-            match self.relay_once().await {
-                Ok(RelayOnceOutcome::Relayed | RelayOnceOutcome::NoRequest) => {}
-                Ok(RelayOnceOutcome::SessionMissing) => {
-                    self.register().await?;
-                }
+            let round = match self.relay_once().await {
+                // The gateway was restarted. It may not be ready yet: a failed
+                // registration is repeated like any other failure.
+                Ok(RelayOnceOutcome::SessionMissing) => self.register().await,
+                Ok(RelayOnceOutcome::Relayed | RelayOnceOutcome::NoRequest) => Ok(()),
+                Err(error) => Err(error),
+            };
+            match round {
+                Ok(()) => {}
                 Err(GatewayClientError::Unauthorized) => {
                     let _ = self.unregister().await;
                     return Err(GatewayClientError::Unauthorized);
@@ -466,8 +473,29 @@ fn normalized_base_url(value: &str, require_loopback: bool) -> Result<Url, Gatew
         }
     }
 
+    // The secret travels in every request: without encryption it may only go to
+    // this computer or the local network.
+    if !require_loopback && url.scheme() == "http" && !is_local_host(&url) {
+        return Err(GatewayClientError::InvalidConfig(
+            "a public gateway address must use https",
+        ));
+    }
+
     url.set_path("/");
     Ok(url)
+}
+
+fn is_local_host(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        Ok(IpAddr::V4(address)) => address.is_loopback() || address.is_private(),
+        Ok(IpAddr::V6(address)) => {
+            address.is_loopback() || address.segments()[0] & 0xfe00 == 0xfc00
+        }
+        Err(_) => host == "localhost",
+    }
 }
 
 fn valid_session_token(value: &str) -> bool {
@@ -572,6 +600,78 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn the_secret_is_not_sent_unencrypted_to_the_internet() {
+        let accepted = |address: &str| {
+            GatewayRelayConfig::new(address, "http://127.0.0.1:8080", SECRET, SESSION).is_ok()
+        };
+        assert!(accepted("https://gateway.example.test"));
+        assert!(accepted("http://127.0.0.1:8080"));
+        assert!(accepted("http://192.168.1.20:8080"));
+        assert!(accepted("http://[::1]:8080"));
+        assert!(!accepted("http://gateway.example.test"));
+        assert!(!accepted("http://203.0.113.5:8080"));
+    }
+
+    /// The first registration after a restart of the gateway fails.
+    #[tokio::test]
+    async fn a_relay_survives_a_failed_registration() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let registrations = Arc::new(AtomicUsize::new(0));
+        let counted = registrations.clone();
+        let gateway = move |request: Request| {
+            let counted = counted.clone();
+            async move {
+                let status = if request.method() == Method::PUT {
+                    match counted.fetch_add(1, Ordering::SeqCst) {
+                        0 => StatusCode::BAD_GATEWAY,
+                        _ => StatusCode::NO_CONTENT,
+                    }
+                } else if request.method() == Method::GET
+                    && counted.load(Ordering::SeqCst) < 2
+                {
+                    StatusCode::NOT_FOUND
+                } else {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    StatusCode::NO_CONTENT
+                };
+                Response::builder()
+                    .status(status)
+                    .body(Body::empty())
+                    .expect("response")
+            }
+        };
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+        let address = listener.local_addr().expect("address");
+        let server = tokio::spawn(async move {
+            axum::serve(listener, Router::new().fallback(gateway)).await
+        });
+        let config = GatewayRelayConfig::new(
+            &format!("http://{address}"),
+            "http://127.0.0.1:9",
+            SECRET,
+            SESSION,
+        )
+        .expect("config");
+        let client = ControlGatewayClient::new(config).expect("client");
+        let (stop, stopped) = watch::channel(false);
+        let relay = tokio::spawn(async move { client.run_registered(stopped).await });
+        for _ in 0..100 {
+            if registrations.load(Ordering::SeqCst) >= 2 {
+                break;
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(registrations.load(Ordering::SeqCst), 2);
+        assert!(!relay.is_finished(), "the relay keeps working");
+        stop.send(true).expect("stop");
+        relay.await.expect("task").expect("clean stop");
+        server.abort();
     }
 
     #[test]

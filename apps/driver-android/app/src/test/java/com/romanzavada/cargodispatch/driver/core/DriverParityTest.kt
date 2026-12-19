@@ -61,6 +61,7 @@ class DriverParityTest {
         assertEquals(DriverProblem.LinkExpired, DriverProblem.fromStatus(404))
         assertEquals(DriverProblem.FileTooLarge, DriverProblem.fromStatus(413))
         assertEquals(DriverProblem.Unknown, DriverProblem.fromStatus(500))
+        assertEquals(DriverProblem.NoConnection, DriverProblem.fromStatus(503))
     }
 
     @Test

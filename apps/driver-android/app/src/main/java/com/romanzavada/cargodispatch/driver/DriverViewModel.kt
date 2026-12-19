@@ -24,6 +24,8 @@ data class DriverUiState(
     val driverUrl: String = "",
     val emulatorMode: Boolean = false,
     val connectedBaseUrl: String? = null,
+    /** The link of the connected trip: another trip may have the same base URL. */
+    val connectedDriverUrl: String? = null,
     val trip: DriverTrip? = null,
     val busy: Boolean = false,
     val offline: Boolean = false,
@@ -43,6 +45,12 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Grows with every action of the driver, so a slower background refresh is dropped. */
     private var generation = 0
+
+    /**
+     * Files taken before the trip was connected again: the system may close the
+     * application while the camera is open.
+     */
+    private val early = mutableListOf<Pair<PickedUpload, String?>>()
 
     fun setDriverUrl(value: String) {
         mutableState.value = mutableState.value.copy(
@@ -77,6 +85,7 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
         generation += 1
         api = null
         pendingQueue = null
+        early.clear()
         mutableState.value = DriverUiState(
             driverUrl = mutableState.value.driverUrl,
             emulatorMode = mutableState.value.emulatorMode,
@@ -95,12 +104,16 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
         val queue = PendingOutboundQueue.forSession(queueRoot, target.baseUrl, target.token)
         api = client
         pendingQueue = queue
+        val waiting = early.toList()
+        early.clear()
         request {
+            waiting.forEach { (upload, pointId) -> enqueue(queue, upload, pointId) }
             client.trip()
             flush(client, queue)
             val trip = client.trip()
             mutableState.value = mutableState.value.copy(
                 connectedBaseUrl = target.baseUrl,
+                connectedDriverUrl = current.driverUrl,
                 trip = trip,
             )
         }
@@ -181,27 +194,40 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun upload(upload: PickedUpload, pointId: String? = null) {
-        val client = api ?: return
-        val queue = pendingQueue ?: return
+        val client = api
+        val queue = pendingQueue
+        if (client == null || queue == null) {
+            early += upload to pointId
+            return
+        }
         request {
-            val known = mutableState.value.trip?.points?.any { it.pointId == pointId } == true
-            try {
-                queue.enqueueMedia(
-                    documentId = ControlApi.newDocumentId(),
-                    upload = upload,
-                    pointId = pointId.takeIf { known },
-                    createdAtUnixMs = System.currentTimeMillis(),
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                reportProblem(DriverProblem.FileUnreadable)
-                return@request
-            }
+            val shown = mutableState.value.trip
+            val known = shown == null || shown.points.any { it.pointId == pointId }
+            if (!enqueue(queue, upload, pointId.takeIf { known })) return@request
             flush(client, queue)
             val trip = client.trip()
             mutableState.value = mutableState.value.copy(trip = trip)
         }
+    }
+
+    /** Keeps a copy of the file for sending; false when it cannot be read. */
+    private suspend fun enqueue(
+        queue: PendingOutboundQueue,
+        upload: PickedUpload,
+        pointId: String?,
+    ): Boolean = try {
+        queue.enqueueMedia(
+            documentId = ControlApi.newDocumentId(),
+            upload = upload,
+            pointId = pointId,
+            createdAtUnixMs = System.currentTimeMillis(),
+        )
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        reportProblem(DriverProblem.FileUnreadable)
+        false
     }
 
     fun retryRejected(documentId: String) {

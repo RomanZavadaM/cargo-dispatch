@@ -13,6 +13,7 @@ final class DriverStore: ObservableObject {
 
     private var api: ControlAPI?
     private var pendingQueue: PendingOutboundQueue?
+    private var connectedTarget: SessionTarget?
     private let sender = OutboundSender()
     private let sessionStore: SecureSessionStore
     private let queueBaseRoot: URL
@@ -63,14 +64,24 @@ final class DriverStore: ObservableObject {
             return
         }
 
-        let client = ControlAPI(baseURL: target.baseURL, token: target.token)
-        let queue = PendingOutboundQueue.forSession(
-            baseRoot: queueBaseRoot,
-            baseURL: target.baseURL,
-            token: target.token
-        )
+        let client: ControlAPI
+        let queue: PendingOutboundQueue
+        if target == connectedTarget, let api, let pendingQueue {
+            // Connecting again keeps the queue: two of them over one file would
+            // overwrite each other.
+            client = api
+            queue = pendingQueue
+        } else {
+            client = ControlAPI(baseURL: target.baseURL, token: target.token)
+            queue = PendingOutboundQueue.forSession(
+                baseRoot: queueBaseRoot,
+                baseURL: target.baseURL,
+                token: target.token
+            )
+        }
         api = client
         pendingQueue = queue
+        connectedTarget = target
 
         perform {
             _ = try await client.trip()
@@ -94,6 +105,7 @@ final class DriverStore: ObservableObject {
         generation += 1
         api = nil
         pendingQueue = nil
+        connectedTarget = nil
         trip = nil
         offline = false
         problem = nil
@@ -185,16 +197,9 @@ final class DriverStore: ObservableObject {
             let accepted = await sender.sendLocations(queue: queue) {
                 try await client.sendLocation($0)
             }
-            if let accepted, let current = trip, api === client {
-                trip = DriverTrip(
-                    tripId: current.tripId,
-                    tripVersion: current.tripVersion,
-                    localRouteRevision: current.localRouteRevision,
-                    points: current.points,
-                    roadGeometry: current.roadGeometry,
-                    documents: current.documents,
-                    latestLocation: accepted
-                )
+            if let accepted, var current = trip, api === client {
+                current.latestLocation = accepted
+                trip = current
             }
             await updateQueueState(queue)
         }
