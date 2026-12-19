@@ -23,11 +23,13 @@ use cargo_dispatch_trip_files::{
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
     path::{Path as FsPath, PathBuf},
     sync::{Arc, Mutex, RwLock},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tempfile::NamedTempFile;
 use tokio::{
@@ -435,7 +437,7 @@ const I18N = {
     moveDown:"Mover punto abajo",
     openNavigation:"Abrir navegación",
     settings:"Ajustes",
-    navigator:"Navegador",
+    navigator:"Aplicación de navegación",
     navigatorSystem:"Elección del teléfono (Android)",
     noDocuments:"Aún no hay documentos",
     fromOperator:"del despachador",
@@ -954,7 +956,8 @@ async function api(path, options) {
 }
 
 function problemText(error) {
-  if (!error || error.status === undefined) return t("problemNoConnection");
+  // 502–504 come from the Gateway when Control does not answer.
+  if (!error || error.status === undefined || [502, 503, 504].includes(error.status)) return t("problemNoConnection");
   if ([401, 403, 404].includes(error.status)) return t("problemExpired");
   if (error.status === 409) return t("problemRouteChanged");
   if (error.status === 413) return t("problemTooLarge");
@@ -967,19 +970,51 @@ function sizeText(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + " " + t("unitMB");
 }
 
+let loadTurn = 0;
+let loading = false;
+let roadLine = null;
+let roadLineTag = null;
+let shownRoute = "";
+let shownDocuments = "";
+
 async function loadTrip() {
+  const turn = ++loadTurn;
+  loading = true;
   try {
-    const response = await api("");
-    currentTrip = await response.json();
+    // The road line is long and rarely changes: it is sent once.
+    const known = roadLineTag;
+    const response = await api(known ? "?line=" + known : "");
+    const trip = await response.json();
+    // A later request has been made; its answer is the one to show.
+    if (turn !== loadTurn) return;
+    if (known && !trip.road_geometry && trip.road_line_tag === known) {
+      trip.road_geometry = roadLine;
+    } else {
+      roadLine = trip.road_geometry;
+      roadLineTag = trip.road_line_tag || null;
+    }
+    currentTrip = trip;
     document.getElementById("status").textContent = t("connected");
     document.getElementById("status").className = "";
-    renderRoute();
-    renderDocuments();
+    // Drawing the same list again would close an open choice and lose a press.
+    const route = JSON.stringify([trip.local_route_revision, trip.trip_version, trip.points]);
+    if (route !== shownRoute) {
+      shownRoute = route;
+      renderRoute();
+    }
+    const documents = JSON.stringify(trip.documents);
+    if (documents !== shownDocuments) {
+      shownDocuments = documents;
+      renderDocuments();
+    }
     renderLocation();
     updateTripMap();
   } catch (error) {
+    if (turn !== loadTurn) return;
     document.getElementById("status").textContent = problemText(error);
     document.getElementById("status").className = "error";
+  } finally {
+    if (turn === loadTurn) loading = false;
   }
 }
 
@@ -1231,6 +1266,7 @@ document.getElementById("startLocation").addEventListener("click", () => {
       location.hostname !== "localhost") {
     status.textContent = t("geoHttps");
     status.className = "error";
+    return;
   }
   watchId = navigator.geolocation.watchPosition(async position => {
     const now = Date.now();
@@ -1307,7 +1343,7 @@ window.addEventListener("resize", renderTripMap);
 
 applyLanguage();
 loadTrip();
-setInterval(loadTrip, 2000);
+setInterval(() => { if (!loading) loadTrip(); }, 2000);
 </script>
 </body>
 </html>
@@ -1392,6 +1428,10 @@ pub struct DriverTripSnapshot {
     pub local_route_revision: u64,
     pub points: Vec<DriverPointSnapshot>,
     pub road_geometry: Option<DriverRoadGeometrySnapshot>,
+    /// Names the road line. A client that returns it as `?line=` gets the trip
+    /// without the line as long as the line is the same.
+    #[serde(default)]
+    pub road_line_tag: Option<String>,
     pub documents: Vec<DriverDocumentSnapshot>,
     pub latest_location: Option<DriverLocationSnapshot>,
 }
@@ -1907,6 +1947,15 @@ fn location_snapshot(sample: DriverLocationSample) -> DriverLocationSnapshot {
     }
 }
 
+fn road_line_tag(geometry: &TripRoadGeometry) -> String {
+    let mut hasher = DefaultHasher::new();
+    geometry.routing.map_dataset_id.hash(&mut hasher);
+    for point in &geometry.points {
+        (point.latitude_e7, point.longitude_e7).hash(&mut hasher);
+    }
+    format!("{:016x}", hasher.finish())
+}
+
 fn snapshot(trip: &TripFolder) -> DriverTripSnapshot {
     let state = trip.state();
     DriverTripSnapshot {
@@ -1950,6 +1999,7 @@ fn snapshot(trip: &TripFolder) -> DriverTripSnapshot {
                     })
                     .collect(),
             }),
+        road_line_tag: state.route_geometry.as_ref().map(road_line_tag),
         documents: trip.documents().iter().map(document_snapshot).collect(),
         latest_location: trip.latest_location().map(location_snapshot),
     }
@@ -2027,6 +2077,7 @@ async fn driver_page(
 async fn trip_snapshot(
     State(state): State<ControlBrowserState>,
     Path(token): Path<String>,
+    uri: Uri,
 ) -> Response {
     let trip = match state.trip(&token) {
         Ok(Some(trip)) => trip,
@@ -2037,7 +2088,12 @@ async fn trip_snapshot(
         Ok(trip) => trip,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    Json(snapshot(&trip)).into_response()
+    let mut current = snapshot(&trip);
+    let known = query_value(uri.query(), "line");
+    if known.is_some() && known == current.road_line_tag.as_deref() {
+        current.road_geometry = None;
+    }
+    Json(current).into_response()
 }
 
 async fn complete_point(
@@ -2089,13 +2145,28 @@ async fn reorder_route(
     }
 }
 
+/// A phone clock that runs ahead must not block the later, correct positions:
+/// Control accepts only newer ones.
+fn not_from_the_future(mut sample: DriverLocationSample, now_unix_ms: u64) -> DriverLocationSample {
+    const TOLERANCE_MS: u64 = 60_000;
+    if sample.observed_at_unix_ms > now_unix_ms.saturating_add(TOLERANCE_MS) {
+        sample.observed_at_unix_ms = now_unix_ms;
+    }
+    sample
+}
+
 async fn update_location(
     State(state): State<ControlBrowserState>,
     Path(token): Path<String>,
     Json(update): Json<LocationUpdate>,
 ) -> Response {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(u64::MAX);
     let sample = match location_sample(update) {
-        Ok(sample) => sample,
+        Ok(sample) => not_from_the_future(sample, now),
         Err(status) => return status.into_response(),
     };
     let trip = match state.trip(&token) {
@@ -2794,6 +2865,66 @@ mod tests {
         }
         serde_json::from_slice(&body)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    }
+
+    #[test]
+    fn a_position_from_the_future_gets_the_time_of_control() {
+        let sample = |observed_at_unix_ms| DriverLocationSample {
+            latitude_e7: 498_393_000,
+            longitude_e7: 240_296_000,
+            accuracy_cm: None,
+            observed_at_unix_ms,
+        };
+        let now = 1_795_550_000_000;
+        assert_eq!(
+            not_from_the_future(sample(now + 3_600_000), now),
+            sample(now)
+        );
+        assert_eq!(
+            not_from_the_future(sample(now + 1_000), now),
+            sample(now + 1_000)
+        );
+        assert_eq!(not_from_the_future(sample(5), now), sample(5));
+    }
+
+    #[tokio::test]
+    async fn the_road_line_is_sent_once() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (_, _, trip) = create_trip(tmp.path(), "line", 51, 52)?;
+        let state = ControlBrowserState::new();
+        state
+            .register_trip("trip-line-token-0001", trip)
+            .expect("registered");
+        let line = |latitude_e7| {
+            let place = |longitude_e7| cargo_dispatch_contracts::TripRoadGeometryPoint {
+                latitude_e7,
+                longitude_e7,
+            };
+            TripRoadGeometry {
+                routing: cargo_dispatch_contracts::TripRoutingIdentity {
+                    engine: "gpx".to_owned(),
+                    engine_version: "1.1".to_owned(),
+                    map_dataset_id: "synthetic".to_owned(),
+                    profile_fingerprint: "imported".to_owned(),
+                },
+                points: vec![place(240_296_000), place(240_297_000)],
+            }
+        };
+        state.set_session_route_line("trip-line-token-0001", &line(498_393_000), 900)?;
+        let server = LoopbackControlServer::start(state.clone()).await?;
+        let path = "/api/trip/trip-line-token-0001";
+        let first: DriverTripSnapshot = get_json(server.address(), path).await?;
+        assert!(first.road_geometry.is_some());
+        let tag = first.road_line_tag.expect("tag");
+        let known = format!("{path}?line={tag}");
+        let second: DriverTripSnapshot = get_json(server.address(), &known).await?;
+        assert!(second.road_geometry.is_none());
+        assert_eq!(second.road_line_tag, Some(tag));
+
+        state.set_session_route_line("trip-line-token-0001", &line(498_394_000), 900)?;
+        let changed: DriverTripSnapshot = get_json(server.address(), &known).await?;
+        assert!(changed.road_geometry.is_some(), "another line is sent");
+        server.shutdown().await
     }
 
     #[test]

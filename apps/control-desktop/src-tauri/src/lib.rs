@@ -27,7 +27,7 @@ use cargo_dispatch_control_web::{
 use cargo_dispatch_domain::{DocumentId, DriverEndpointId, PointId, TripId};
 use cargo_dispatch_trip_files::{
     ActiveTripSessionMetadata, DocumentDirection, DocumentStoreDraft, ManualTripCreateDraft,
-    TripFolder, package_header, verify_archive,
+    TripFolder, discard_unfinished_close, package_header, verify_archive,
 };
 use std::{
     collections::BTreeMap,
@@ -158,18 +158,18 @@ fn parse_id_bytes(value: &str, label: &str) -> Result<[u8; 16], String> {
 }
 
 fn point_id(value: &str) -> Result<PointId, String> {
-    PointId::from_bytes(parse_id_bytes(value, "Point ID")?)
-        .map_err(|error| format!("Некоректний Point ID: {error:?}"))
+    PointId::from_bytes(parse_id_bytes(value, "код точки")?)
+        .map_err(|error| format!("Некоректний код точки: {error:?}"))
 }
 
 fn document_id(value: &str) -> Result<DocumentId, String> {
-    DocumentId::from_bytes(parse_id_bytes(value, "Document ID")?)
-        .map_err(|error| format!("Некоректний Document ID: {error:?}"))
+    DocumentId::from_bytes(parse_id_bytes(value, "код документа")?)
+        .map_err(|error| format!("Некоректний код документа: {error:?}"))
 }
 
 fn trip_id(value: &str) -> Result<TripId, String> {
-    TripId::from_bytes(parse_id_bytes(value, "Trip ID")?)
-        .map_err(|error| format!("Некоректний Trip ID: {error:?}"))
+    TripId::from_bytes(parse_id_bytes(value, "код рейсу")?)
+        .map_err(|error| format!("Некоректний код рейсу: {error:?}"))
 }
 
 fn coordinate_e7(value: f64, max_abs: f64, label: &str) -> Result<i32, String> {
@@ -184,8 +184,8 @@ fn coordinate_e7(value: f64, max_abs: f64, label: &str) -> Result<i32, String> {
 }
 
 fn driver_endpoint_id(value: &str) -> Result<DriverEndpointId, String> {
-    DriverEndpointId::from_bytes(parse_id_bytes(value, "Driver endpoint ID")?)
-        .map_err(|error| format!("Некоректний Driver endpoint ID: {error:?}"))
+    DriverEndpointId::from_bytes(parse_id_bytes(value, "код пристрою водія")?)
+        .map_err(|error| format!("Некоректний код пристрою водія: {error:?}"))
 }
 
 fn valid_session_token(token: &str) -> bool {
@@ -359,7 +359,7 @@ impl DesktopControlService {
         }
         if !valid_session_token(token) {
             return Err(
-                "Session token має містити 16–128 латинських літер, цифр, '-' або '_'".to_owned(),
+                "Код сесії має містити 16–128 латинських літер, цифр, '-' або '_'".to_owned(),
             );
         }
         let sessions = self
@@ -367,7 +367,7 @@ impl DesktopControlService {
             .lock()
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?;
         if sessions.contains_key(token) {
-            return Err("Цей token уже зареєстрований".to_owned());
+            return Err("Цей код сесії вже підключений".to_owned());
         }
         if let Some(trip_id_text) = trip_id_text
             && sessions
@@ -577,7 +577,7 @@ impl DesktopControlService {
 
         self.browser
             .register_trip(token.clone(), folder)
-            .map_err(|error| format!("Не вдалося створити browser session: {error:?}"))?;
+            .map_err(|error| format!("Не вдалося підключити рейс до сторінки водія: {error:?}"))?;
 
         self.sessions
             .lock()
@@ -683,12 +683,22 @@ impl DesktopControlService {
             }
 
             let source_state = source.state();
+            // A stop the dispatcher removed is no longer the place of a cargo.
+            let planning_basis = source.planning_basis().cloned().map(|mut basis| {
+                let gone =
+                    |id: &PointId| !source_state.route_points.iter().any(|p| p.point_id == *id);
+                for cargo in &mut basis.cargos {
+                    cargo.pickup_point_id = cargo.pickup_point_id.filter(|id| !gone(id));
+                    cargo.unload_point_id = cargo.unload_point_id.filter(|id| !gone(id));
+                }
+                basis
+            });
             let mut repeated = TripFolder::create_manual(
                 &destination,
                 ManualTripCreateDraft {
                     trip_id: new_trip,
                     route_points: source_state.route_points,
-                    planning_basis: source.planning_basis().cloned(),
+                    planning_basis,
                 },
             )
             .map_err(|error| format!("Не вдалося створити повторний рейс: {error}"))?;
@@ -697,7 +707,11 @@ impl DesktopControlService {
                 .session_metadata()
                 .display_name
                 .as_deref()
-                .map(|value| format!("Повтор: {value}"))
+                .map(|value| {
+                    let name = value.strip_prefix("Повтор: ").unwrap_or(value);
+                    // A trip name takes at most 128 characters.
+                    format!("Повтор: {name}").chars().take(128).collect()
+                })
                 .or_else(|| Some("Повторний рейс".to_owned()));
             repeated
                 .set_session_metadata(ActiveTripSessionMetadata {
@@ -717,6 +731,7 @@ impl DesktopControlService {
                 token: token.clone(),
             })
             .await?;
+        self.remember_session(&token, &folder)?;
         Ok(RepeatedTrip {
             status,
             token,
@@ -727,11 +742,13 @@ impl DesktopControlService {
     async fn start_loopback(&self) -> Result<ControlUiStatus, String> {
         let mut server = self.server.lock().await;
         if server.is_some() {
-            return Err("Browser listener уже запущений".to_owned());
+            return Err("Зв'язок з водіями вже увімкнено".to_owned());
         }
         let started = LoopbackControlServer::start(self.browser.clone())
             .await
-            .map_err(|error| format!("Не вдалося запустити loopback: {error}"))?;
+            .map_err(|error| {
+                format!("Не вдалося увімкнути зв'язок на цьому комп'ютері: {error}")
+            })?;
         *server = Some(started);
         drop(server);
         self.status().await
@@ -747,11 +764,11 @@ impl DesktopControlService {
 
         let mut server = self.server.lock().await;
         if server.is_some() {
-            return Err("Browser listener уже запущений; спочатку вимкніть його".to_owned());
+            return Err("Зв'язок з водіями вже увімкнено; спочатку вимкніть його".to_owned());
         }
         let started = LoopbackControlServer::start_lan(self.browser.clone(), address)
             .await
-            .map_err(|error| format!("Не вдалося запустити LAN test mode: {error}"))?;
+            .map_err(|error| format!("Не вдалося увімкнути зв'язок у локальній мережі: {error}"))?;
         *server = Some(started);
         drop(server);
         self.status().await
@@ -763,7 +780,7 @@ impl DesktopControlService {
             server
                 .shutdown()
                 .await
-                .map_err(|error| format!("Не вдалося зупинити listener: {error}"))?;
+                .map_err(|error| format!("Не вдалося вимкнути зв'язок з водіями: {error}"))?;
         }
         self.status().await
     }
@@ -793,7 +810,7 @@ impl DesktopControlService {
         let internal_server = LoopbackControlServer::start(self.browser.clone())
             .await
             .map_err(|error| {
-                format!("Не вдалося запустити внутрішній Control listener: {error}")
+                format!("Не вдалося підготувати зв'язок Control із Gateway: {error}")
             })?;
         let local_control_base_url = format!("http://{}", internal_server.address());
 
@@ -827,7 +844,9 @@ impl DesktopControlService {
             let public_driver_url = client
                 .config()
                 .public_driver_url()
-                .map_err(|error| format!("Не вдалося сформувати публічний Driver URL: {error}"))?
+                .map_err(|error| {
+                    format!("Не вдалося сформувати посилання водія через Gateway: {error}")
+                })?
                 .to_string();
 
             if let Err(error) = client.register().await {
@@ -835,7 +854,7 @@ impl DesktopControlService {
                     let _ = client.unregister().await;
                 }
                 let _ = internal_server.shutdown().await;
-                return Err(format!("Gateway не прийняв Control session: {error}"));
+                return Err(format!("Gateway не прийняв рейс: {error}"));
             }
             prepared.push((token, client, public_driver_url));
         }
@@ -880,9 +899,11 @@ impl DesktopControlService {
                 let _ = relay.client.unregister().await;
                 relay.task.abort();
             }
-            gateway.internal_server.shutdown().await.map_err(|error| {
-                format!("Не вдалося зупинити внутрішній Gateway listener: {error}")
-            })?;
+            gateway
+                .internal_server
+                .shutdown()
+                .await
+                .map_err(|error| format!("Не вдалося завершити зв'язок із Gateway: {error}"))?;
         }
         self.status().await
     }
@@ -1819,7 +1840,7 @@ mod tests {
             .await
             .expect_err("invalid token must be rejected");
 
-        assert!(error.contains("Session token"));
+        assert!(error.contains("Код сесії"));
         assert!(!folder.exists());
         Ok(())
     }
@@ -2465,11 +2486,99 @@ mod tests {
             fs::read(archive.join("checksums").join("sha256.txt")).expect("checksums"),
             before
         );
+        let restarted =
+            DesktopControlService::with_memory(workspace.path().join("control-state.json"));
+        restarted.restore().await;
+        assert!(
+            restarted.dashboard(&repeated.token).is_ok(),
+            "a repeated trip comes back after a restart"
+        );
         let dashboard = service.dashboard(&repeated.token).expect("dashboard");
         assert_eq!(dashboard.trip_id, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         assert!(dashboard.points.iter().all(|point| !point.completed));
         assert!(Path::new(&repeated.folder).is_dir());
         assert_ne!(Path::new(&repeated.folder), archive);
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_close_does_not_hide_the_trip_after_a_restart() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let (_, folder) = create_trip(workspace.path()).expect("trip");
+        let memory = workspace.path().join("control-state.json");
+        let token = "interrupted-token-0001";
+        let service = DesktopControlService::with_memory(memory);
+        service
+            .remember_session(token, &folder.to_string_lossy())
+            .expect("remembered");
+        fs::create_dir_all(folder.join("reports")).expect("reports");
+        fs::write(folder.join("reports").join("execution_summary.json"), "{}").expect("report");
+        service.restore().await;
+        assert!(service.dashboard(token).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_trip_without_the_stop_of_its_cargo_can_be_repeated() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let stop = |byte: u8, sequence: u32| TripRoutePoint {
+            point_id: PointId::from_bytes([byte; 16]).expect("point"),
+            sequence,
+            kind: TripPointKind::Load,
+            title: format!("Synthetic stop {sequence}"),
+            navigation: None,
+        };
+        let folder = workspace.path().join("active");
+        TripFolder::create_manual(
+            &folder,
+            ManualTripCreateDraft {
+                trip_id: TripId::from_bytes([41; 16]).expect("trip"),
+                route_points: vec![stop(42, 1), stop(43, 2)],
+                planning_basis: Some(TripPlanningBasis {
+                    vehicle_type: "synthetic truck".to_owned(),
+                    cargos: vec![cargo_dispatch_contracts::PlannedCargoBasis {
+                        cargo_id: cargo_dispatch_domain::CargoId::from_bytes([44; 16])
+                            .expect("cargo"),
+                        title: "Synthetic cargo".to_owned(),
+                        weight_kg: None,
+                        pallets: None,
+                        pickup_point_id: Some(PointId::from_bytes([42; 16]).expect("point")),
+                        unload_point_id: Some(PointId::from_bytes([43; 16]).expect("point")),
+                    }],
+                    route_estimate: None,
+                }),
+            },
+        )
+        .expect("manual trip");
+        let service = DesktopControlService::default();
+        let token = "removed-stop-token-001".to_owned();
+        service
+            .register_trip(RegisterTripInput {
+                folder_path: folder.to_string_lossy().into_owned(),
+                token: token.clone(),
+            })
+            .await
+            .expect("registered");
+        service
+            .remove_point(RemovePointInput {
+                token: token.clone(),
+                based_on_version: 1,
+                point_id: "2b".repeat(16),
+            })
+            .expect("removed");
+        let closed = service
+            .close_trip(SessionInput { token })
+            .await
+            .expect("closed");
+        let repeated = service
+            .repeat_archived_trip(RepeatTripInput {
+                archive_folder: closed.folder,
+                token: "repeat-token-000002".to_owned(),
+                trip_id: "bb".repeat(16),
+            })
+            .await
+            .expect("repeat");
+        let trip = service.dashboard(&repeated.token).expect("dashboard");
+        let cargo = &trip.planning_basis.expect("basis").cargos[0];
+        assert!(cargo.pickup_point_id.is_some() && cargo.unload_point_id.is_none());
     }
 
     #[tokio::test]

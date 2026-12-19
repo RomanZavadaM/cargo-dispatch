@@ -23,6 +23,8 @@ enum class DriverProblem {
             409 -> RouteChanged
             413 -> FileTooLarge
             in 400..499 -> Rejected
+            // Answers of the Gateway when Control is off or unreachable.
+            502, 503, 504 -> NoConnection
             else -> Unknown
         }
 

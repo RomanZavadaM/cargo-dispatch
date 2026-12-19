@@ -278,7 +278,7 @@ try {
     return `${delivery.place};${delivery.lat};${delivery.lon}`;
   };
   await paste(delivery, "https://www.google.com/maps/@50.1,30.1,17z");
-  await expect('document.querySelector("main > p.error")?.textContent.includes("Не знайшов точку")',
+  await expect('document.querySelector("main > p.error")?.textContent.includes("Точку не знайдено")',
     "a link without a point is explained");
   await paste(delivery, "https://www.google.com/maps/place/X/@1.5,2.5,17z/data=!8m2!3d50.45!4d31.55");
   if ((await point()) !== "Місто Б;50.45;31.55") throw new Error(`failed: a pasted link ${await point()}`);

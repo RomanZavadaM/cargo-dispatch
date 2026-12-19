@@ -766,12 +766,27 @@ fn ControlApp() -> impl IntoView {
         });
 
         let refresh = Closure::wrap(Box::new(move || {
+            spawn_local(async move {
+                // The Gateway connection may change by itself.
+                if !busy.get_untracked()
+                    && let Ok(current) = load_status().await
+                    && !busy.get_untracked()
+                    && status.with_untracked(|shown| shown.as_ref() != Some(&current))
+                {
+                    status.set(Some(current));
+                }
+            });
             let active = selected_token.get_untracked();
             if active.is_empty() {
                 return;
             }
             spawn_local(async move {
-                if let Ok(current) = load_dashboard(active).await {
+                // Another trip may have been chosen meanwhile, and an unchanged
+                // one is not drawn again: that would close an open list.
+                if let Ok(current) = load_dashboard(active.clone()).await
+                    && selected_token.get_untracked() == active
+                    && dashboard.with_untracked(|shown| shown.as_ref() != Some(&current))
+                {
                     dashboard.set(Some(current));
                 }
             });
@@ -839,6 +854,12 @@ fn ControlApp() -> impl IntoView {
             locale,
         );
     };
+
+    // A stop of another trip cannot stay chosen for the next file.
+    Effect::new(move |_| {
+        selected_token.track();
+        attachment_point.set(String::new());
+    });
 
     let route_address = RwSignal::new(String::new());
     // An address built for another trip or order of points would mislead.
@@ -1505,8 +1526,16 @@ fn ControlApp() -> impl IntoView {
             };
             parts.push(mode.to_owned());
         }
-        if current.gateway.is_some() {
-            parts.push(text.mode_internet.to_owned());
+        if let Some(gateway) = current.gateway {
+            let mut mode = text.mode_internet.to_owned();
+            if gateway.active_sessions < gateway.total_sessions {
+                // Some trips have lost the Gateway.
+                mode.push_str(&format!(
+                    " ⚠ {}/{}",
+                    gateway.active_sessions, gateway.total_sessions
+                ));
+            }
+            parts.push(mode);
         }
         let value = if parts.is_empty() {
             text.access_off.to_owned()
@@ -2866,14 +2895,25 @@ fn ControlApp() -> impl IntoView {
                                 <select
                                     on:change=move |event| attachment_point.set(event_target_value(&event))
                                 >
-                                    <option value="">{move || strings(locale.get()).whole_trip}</option>
+                                    <option
+                                        value=""
+                                        prop:selected=move || attachment_point.get().is_empty()
+                                    >
+                                        {move || strings(locale.get()).whole_trip}
+                                    </option>
                                     <For
                                         each=move || trip.points.clone()
                                         key=|point| format!("{}|{}|{}", point.point_id, point.sequence, point.title)
-                                        children=move |point| view! {
-                                            <option value=point.point_id>
-                                                {format!("{}. {}", point.sequence, point.title)}
-                                            </option>
+                                        children=move |point| {
+                                            let own = point.point_id.clone();
+                                            view! {
+                                                <option
+                                                    value=point.point_id
+                                                    prop:selected=move || attachment_point.get() == own
+                                                >
+                                                    {format!("{}. {}", point.sequence, point.title)}
+                                                </option>
+                                            }
                                         }
                                     />
                                 </select>

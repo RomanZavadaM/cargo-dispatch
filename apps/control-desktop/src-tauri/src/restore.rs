@@ -86,6 +86,9 @@ impl DesktopControlService {
         };
         let stored = read(path);
         for session in stored.sessions {
+            // Only active trips are remembered, so a report in such a folder
+            // comes from a close that did not finish.
+            let _ = discard_unfinished_close(Path::new(&session.folder_path));
             let _ = self
                 .register_trip(RegisterTripInput {
                     folder_path: session.folder_path,

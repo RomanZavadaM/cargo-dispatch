@@ -64,4 +64,20 @@ class ProtocolTest {
         assertNotNull(trip.roadGeometry)
         assertEquals(2, trip.roadGeometry?.points?.size)
     }
+
+    @Test
+    fun a_line_left_out_as_known_is_kept() {
+        val earlier = json.decodeFromString<DriverTrip>(
+            """
+            {"trip_id":"41","trip_version":1,"local_route_revision":0,"points":[],
+             "road_line_tag":"a1","road_geometry":{"routing":{"engine":"gpx","engine_version":"1.1",
+             "map_dataset_id":"fixture","profile_fingerprint":"imported"},
+             "points":[{"latitude":49.8,"longitude":24.0},{"latitude":49.9,"longitude":24.1}]}}
+            """.trimIndent(),
+        )
+        val known = earlier.copy(roadGeometry = null)
+        assertEquals(earlier.roadGeometry, known.withKnownLine(earlier).roadGeometry)
+        assertEquals(null, known.copy(roadLineTag = "b2").withKnownLine(earlier).roadGeometry)
+        assertEquals(null, known.copy(roadLineTag = null).withKnownLine(earlier).roadGeometry)
+    }
 }

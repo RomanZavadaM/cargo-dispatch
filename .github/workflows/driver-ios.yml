@@ -194,7 +194,7 @@ jobs:
 
           FIRST_CONNECTED=0
           for _ in $(seq 1 160); do
-            REQUEST_COUNT="$(grep -c '^GET /api/trip/native-smoke-session-00000001 ' apps/driver-ios/native-proxy-requests.log || true)"
+            REQUEST_COUNT="$(grep -c '^GET /api/trip/native-smoke-session-00000001[ ?]' apps/driver-ios/native-proxy-requests.log || true)"
             # DriverStore completes its initial connection with two trip reads:
             # one verifies the session, the second refreshes after pending-queue
             # flushing. SecureSessionStore.save() runs immediately after that.
@@ -219,7 +219,7 @@ jobs:
           xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
           sleep 1
 
-          REQUESTS_BEFORE_RELAUNCH="$(grep -c '^GET /api/trip/native-smoke-session-00000001 ' apps/driver-ios/native-proxy-requests.log || true)"
+          REQUESTS_BEFORE_RELAUNCH="$(grep -c '^GET /api/trip/native-smoke-session-00000001[ ?]' apps/driver-ios/native-proxy-requests.log || true)"
 
           # Relaunch with no Driver URL. A new authenticated trip request is the
           # decisive end-to-end proof that the second process reconstructed the
@@ -228,7 +228,7 @@ jobs:
 
           RECONNECTED=0
           for _ in $(seq 1 120); do
-            REQUEST_COUNT="$(grep -c '^GET /api/trip/native-smoke-session-00000001 ' apps/driver-ios/native-proxy-requests.log || true)"
+            REQUEST_COUNT="$(grep -c '^GET /api/trip/native-smoke-session-00000001[ ?]' apps/driver-ios/native-proxy-requests.log || true)"
             if [ "$REQUEST_COUNT" -gt "$REQUESTS_BEFORE_RELAUNCH" ]; then
               RECONNECTED=1
               break
@@ -246,7 +246,7 @@ jobs:
           fi
 
           # The open screen refreshes by itself.
-          count_reads() { grep -c '^GET /api/trip/native-smoke-session-00000001 ' apps/driver-ios/native-proxy-requests.log || true; }
+          count_reads() { grep -c '^GET /api/trip/native-smoke-session-00000001[ ?]' apps/driver-ios/native-proxy-requests.log || true; }
           sleep 5
           BEFORE_WAIT="$(count_reads)"
           sleep 35

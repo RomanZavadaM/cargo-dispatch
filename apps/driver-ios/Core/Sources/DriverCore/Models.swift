@@ -90,9 +90,21 @@ public struct DriverTrip: Codable, Equatable, Sendable {
     public let tripVersion: UInt64
     public let localRouteRevision: UInt64
     public let points: [DriverPoint]
-    public let roadGeometry: DriverRoadGeometry?
+    public var roadGeometry: DriverRoadGeometry?
+    /// Names the road line, so that Control does not send the same line again.
+    public var roadLineTag: String?
     public let documents: [DriverDocument]
-    public let latestLocation: DriverLocation?
+    public var latestLocation: DriverLocation?
+
+    /// The trip with the line received earlier, when Control left it out as known.
+    public func withKnownLine(_ earlier: DriverTrip?) -> DriverTrip {
+        guard roadGeometry == nil, let roadLineTag, roadLineTag == earlier?.roadLineTag else {
+            return self
+        }
+        var complete = self
+        complete.roadGeometry = earlier?.roadGeometry
+        return complete
+    }
 
     enum CodingKeys: String, CodingKey {
         case tripId = "trip_id"
@@ -100,6 +112,7 @@ public struct DriverTrip: Codable, Equatable, Sendable {
         case localRouteRevision = "local_route_revision"
         case points
         case roadGeometry = "road_geometry"
+        case roadLineTag = "road_line_tag"
         case documents
         case latestLocation = "latest_location"
     }
@@ -171,6 +184,8 @@ public enum DriverProblem: String, Equatable, Sendable, CaseIterable {
         case 409: return .routeChanged
         case 413: return .fileTooLarge
         case 400...499: return .rejected
+        // Answers of the Gateway when Control is off or unreachable.
+        case 502, 503, 504: return .noConnection
         default: return .unknown
         }
     }

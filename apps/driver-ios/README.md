@@ -2,29 +2,24 @@
 
 **🇺🇦 Українська** · [🇬🇧 English](README.en.md) · [🇩🇪 Deutsch](README.de.md) · [🇫🇷 Français](README.fr.md) · [🇪🇸 Español](README.es.md) · [🇰🇷 한국어](README.ko.md) · [🇯🇵 日本語](README.ja.md) · [🇨🇳 简体中文](README.zh.md)
 
-Нативний Apple-клієнт водія. Один SwiftUI target працює на iPhone та iPad і використовує **той самий Control API**, що Driver Browser та Android Driver App.
+Застосунок водія для iPhone та iPad. Він користується тим самим інтерфейсом Control, що сторінка водія й застосунок для Android.
 
-## Поточний обсяг
+## Що є
 
-- Swift 6 + SwiftUI + URLSession;
-- deployment target iOS/iPadOS 17+;
-- Driver URL з Control;
-- trip snapshot, complete/reorder, permanent point IDs + local route revision;
-- optional road geometry model;
-- CoreLocation one-shot foreground GPS → Control;
-- Control → iPhone/iPad document download через native fileExporter;
-- iPhone/iPad → Control file/photo/video через fileImporter + PhotosPicker;
-- native MapKit map з current road geometry, точками та latest position;
-- системна camera capture для фото/відео;
-- черга повторного надсилання позицій і файлів;
-- explicit Start/Stop background CoreLocation tracking, `UIBackgroundModes=location`, 25 м filter;
-- захищене відновлення сесії: token у non-synchronizing Keychain (`AfterFirstUnlockThisDeviceOnly`), base URL у UserDefaults;
-- автоматична міграція старого raw Driver URL після успішного reconnect;
-- локалізований location permission;
-- локалізації uk/en/de/fr/es/ko/ja/zh-Hans;
-- pure Swift protocol tests + connected Simulator smoke проти real synthetic Control trip.
+- Swift 6 і SwiftUI; iOS та iPadOS 17 і новіші;
+- підключення за посиланням водія з Control;
+- маршрут, точки, позначка виконання й зміна порядку невиконаних точок;
+- карта MapKit: точки, лінія дороги, остання позиція;
+- разова передача поточної позиції;
+- документи від диспетчера зі збереженням у вибране місце;
+- файли, фото й відео до Control, зокрема з камери; черга повторного надсилання;
+- фонове відстеження з явним увімкненням і вимкненням, крок 25 м;
+- ключ сесії зберігається в Keychain лише на цьому пристрої;
+- 8 мов: українська, English, Deutsch, Français, Español, 한국어, 日本語, 简体中文.
 
-Debug local HTTP дозволений лише для Simulator/LAN тесту; Release лишається HTTPS-first.
+Автоматично перевіряються правила обміну й робота в Apple Simulator зі справжнім Control і вигаданим рейсом.
+
+Незашифрований зв'язок (HTTP) дозволено лише тестовій збірці для Simulator і локальної мережі. Через інтернет - лише HTTPS.
 
 ## У щоденній роботі водія
 
@@ -38,7 +33,6 @@ Debug local HTTP дозволений лише для Simulator/LAN тесту; 
 
 ## Ще попереду
 
-- real-device LAN/background tracking acceptance;
-- HTTPS/public/NAT/CGNAT field path;
-- push/notifications;
-- production signing/TestFlight.
+- перевірка на справжніх iPhone та iPad: локальна мережа, фонове відстеження, мобільний інтернет;
+- сповіщення про нові документи й зміни;
+- підпис і TestFlight.

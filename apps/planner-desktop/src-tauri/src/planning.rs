@@ -299,7 +299,6 @@ impl PlannerDesktopService {
         self.change_vehicle_types(|types| types.retain(|known| !known.is_named(&removed.name)))
     }
 
-    /// Keeps the trip package section as typed; nothing in it is checked here.
     /// Takes the road line of a GPX file for the route as it is now.
     pub(crate) fn load_line(&self, path: &Path) -> Result<PlanningStateView, String> {
         let route = self.status()?;
@@ -366,6 +365,7 @@ impl PlannerDesktopService {
             }))
     }
 
+    /// Keeps the trip package section as typed; nothing in it is checked here.
     pub(crate) fn remember_package(&self, package: PackageDraft) -> Result<(), String> {
         self.change_planning(|stored| stored.package = Some(package))
     }

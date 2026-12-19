@@ -1,62 +1,50 @@
-# Cargo Dispatch Addressing Gateway
+# Addressing Gateway
 
-Public server-side relay for connecting a specific **Control** instance with Driver Browser / Android / iOS clients.
+Серверний посередник, через який водій (браузер, Android, iPhone чи iPad) досягає конкретного **Control** через інтернет.
 
-## Product boundary
+## Межі
 
-The gateway is deliberately thin:
+Gateway навмисно простий:
 
-- keeps only an in-memory session → Control relay map;
-- accepts an outbound poll channel from Control, so Control does not need a public inbound port;
-- relays the existing Control HTTP paths unchanged: `/driver/{token}` and `/api/trip/{token}/...`;
-- does not host the Driver Browser bundle itself — HTML/JS responses still come from Control;
-- does not persist trip state, documents, media, locations, or history;
-- forgets all sessions on restart.
+- тримає лише в пам'яті відповідність «сесія → Control»;
+- приймає вихідне підключення від Control, тому вхідний порт на комп'ютері диспетчера не потрібен;
+- пересилає без змін шляхи Control: `/driver/{token}` і `/api/trip/{token}/...`;
+- сторінку водія не зберігає: її віддає сам Control;
+- не записує рейсів, документів, медіа, позицій чи історії;
+- після перезапуску забуває всі сесії, Control реєструється знову сам.
 
-This r1 transport buffers one request/response in RAM and defaults to 64 MiB. It is suitable for page/API/photo/document testing.
+Один запит і одна відповідь тримаються в оперативній пам'яті; типова межа - 64 МіБ. Файли від водія йдуть частинами по 1 МіБ і після обриву продовжуються. Застосунки водія так само частинами отримують документи; браузер бере документ одним запитом, тому його розмір обмежено цією межею.
 
-> **Architecture status:** this relay is the current implemented internet path, not the intended final topology. The target design keeps Gateway as addressing/signaling support, uses a direct Control ↔ Driver channel when possible, and TURN as a fallback. WebRTC/signaling/STUN/TURN are not implemented in `main` yet. Do not treat Gateway as durable storage or as the source of trip state.
+> **Стан архітектури:** зараз через Gateway іде весь інтернет-трафік. Задум інший: прямий канал Control ↔ водій, Gateway лише допомагає їм знайти одне одного, а TURN - запасний шлях. WebRTC, STUN і TURN у `main` ще не реалізовані. Gateway не є сховищем і не є джерелом стану рейсу.
 
-Large-video streaming/chunking through the relay remains a later transport improvement.
+## Налаштування сервера
 
-## Server environment
+- `CARGO_DISPATCH_GATEWAY_BIND` - типово `0.0.0.0:8080`.
+- `CARGO_DISPATCH_GATEWAY_CONTROL_TOKEN` - обов'язковий секрет, щонайменше 32 знаки. Ним користується лише Control; у посилання водія він не потрапляє.
+- `CARGO_DISPATCH_GATEWAY_MAX_RELAY_BYTES` - межа на один запит чи відповідь, типово 67108864, найбільше 536870912.
 
-- `CARGO_DISPATCH_GATEWAY_BIND` — default `0.0.0.0:8080`.
-- `CARGO_DISPATCH_GATEWAY_CONTROL_TOKEN` — required server secret, at least 32 characters. It is used only by Control, never placed in a Driver URL.
-- `CARGO_DISPATCH_GATEWAY_MAX_RELAY_BYTES` — optional per-direction RAM limit, default 67108864, hard maximum 536870912.
+Шифрування (TLS) забезпечує звичайний зворотний проксі: Caddy, nginx або Traefik. Control приймає адресу без `https` лише для цього самого комп'ютера або локальної мережі.
 
-TLS is expected to terminate at a normal reverse proxy (Caddy/nginx/Traefik). The public Driver URL should therefore be HTTPS.
+## Обмін із Control
 
-## Control relay protocol
-
-Control authenticates with:
+Control підтверджує себе заголовком:
 
 `Authorization: Bearer <CARGO_DISPATCH_GATEWAY_CONTROL_TOKEN>`
 
-For each active Driver session token:
+Для кожної сесії водія:
 
-1. `PUT /v1/control/{session}` — register/replace the in-memory session.
-2. Long-poll `GET /v1/control/{session}/next`.
-3. A pending public HTTP request arrives as raw body plus:
-   - `x-cargo-relay-request-id`
-   - `x-cargo-relay-method`
-   - `x-cargo-relay-path`
-   - selected original headers under `x-cargo-relay-header-...`
-4. Control executes that request against its own Control Browser state.
-5. Control sends raw response body to `POST /v1/control/{session}/response/{request_id}` with:
-   - `x-cargo-relay-status`
-   - optional response headers under `x-cargo-relay-response-...`
-6. `DELETE /v1/control/{session}` removes the mapping.
+1. `PUT /v1/control/{session}` - зареєструвати або замінити сесію.
+2. `GET /v1/control/{session}/next` - довгий запит, що чекає на звернення водія.
+3. Звернення приходить тілом запиту і заголовками `x-cargo-relay-request-id`, `x-cargo-relay-method`, `x-cargo-relay-path` та вибраними початковими заголовками з приставкою `x-cargo-relay-header-`.
+4. Control виконує його у себе.
+5. `POST /v1/control/{session}/response/{request_id}` - відповідь із заголовком `x-cargo-relay-status` і, за потреби, заголовками з приставкою `x-cargo-relay-response-`.
+6. `DELETE /v1/control/{session}` - прибрати сесію.
 
-Public clients keep using the normal paths on the gateway host. They never receive the Control registration secret.
-
-## Health
+## Перевірка стану
 
 - `GET /healthz`
-- `GET /v1/session/{session}` — reports whether that Control session is currently polling.
+- `GET /v1/session/{session}` - чи на зв'язку Control цієї сесії.
 
-## Deployment
+## Розгортання
 
-See `deploy/addressing-gateway/`.
-
-The container listens on plain HTTP internally. Put it behind HTTPS and do not publish the Control registration token in client configuration.
+Див. `deploy/addressing-gateway/`.

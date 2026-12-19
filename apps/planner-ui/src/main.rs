@@ -493,8 +493,16 @@ fn PlannerApp() -> impl IntoView {
             return;
         }
         let name = title.get_untracked().trim().to_owned();
-        let lat = latitude.get_untracked().trim().parse::<f64>();
-        let lon = longitude.get_untracked().trim().parse::<f64>();
+        let lat = latitude
+            .get_untracked()
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>();
+        let lon = longitude
+            .get_untracked()
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>();
         let (Ok(lat), Ok(lon)) = (lat, lon) else {
             message.set(
                 strings(locale.get_untracked())

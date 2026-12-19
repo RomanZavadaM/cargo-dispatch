@@ -1838,7 +1838,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solange die Verfolgung läuft, wird die Position auch im Hintergrund gesendet. „Beenden“ schaltet das Dauer-GPS ganz ab."
+            "value": "Solange die Verfolgung läuft, wird die Position auch im Hintergrund gesendet. „Tracking stoppen“ schaltet das Dauer-GPS ganz ab."
           }
         },
         "fr": {
@@ -2162,7 +2162,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Navegador"
+            "value": "Aplicación de navegación"
           }
         },
         "ko": {

@@ -332,8 +332,8 @@ jobs:
           Cargo Dispatch Planner — macOS universal preview
 
           Planner desktop preview: durable manual route draft with point add/remove/reorder,
-          navigation coordinates, revision history, 8 UI languages, real Valhalla road preview
-          over OpenStreetMap and schema 1.4 ZIP export through native Save As.
+          navigation coordinates, revision history, 8 UI languages, a road line from a GPX file
+          over OpenStreetMap and schema 1.5 ZIP export through native Save As.
 
           Planner routing parameters are a planning snapshot for a calculation, not a permanent
           trip-to-vehicle binding. Unknown vehicle dimensions are not invented.
@@ -397,8 +397,8 @@ jobs:
           Cargo Dispatch Planner — Linux x64 preview
 
           Planner desktop preview: durable manual route draft with point add/remove/reorder,
-          navigation coordinates, revision history, 8 UI languages, real Valhalla road preview
-          over OpenStreetMap and schema 1.4 ZIP export through native Save As.
+          navigation coordinates, revision history, 8 UI languages, a road line from a GPX file
+          over OpenStreetMap and schema 1.5 ZIP export through native Save As.
 
           Planner routing parameters are a planning snapshot for a calculation, not a permanent
           trip-to-vehicle binding. Unknown vehicle dimensions are not invented.
@@ -568,7 +568,7 @@ jobs:
              two browser clients, refresh/reconnect and maps in Control/Driver Browser.
 
           Versioned schema 1.4 planning basis, separate mutable actual routing context,
-          runtime Valhalla configuration and live recalculation after reorder are included.
+          a road line from a GPX file is included.
           Control can also create a new active trip manually without a Planner ZIP.
           Real-world HTTPS/NAT/CGNAT field acceptance remains separate field work.
           "@ | Set-Content -Encoding UTF8 "$packageName/README-TEST.txt"
@@ -588,8 +588,8 @@ jobs:
           Cargo Dispatch Planner $env:TAG — Windows preview
 
           Planner desktop preview: durable manual route draft with point add/remove/reorder,
-          navigation coordinates, revision history, 8 UI languages, real Valhalla road preview
-          over OpenStreetMap and schema 1.4 ZIP export through native Save As.
+          navigation coordinates, revision history, 8 UI languages, a road line from a GPX file
+          over OpenStreetMap and schema 1.5 ZIP export through native Save As.
 
           Planner routing parameters are a planning snapshot for a calculation, not a permanent
           trip-to-vehicle binding. Unknown vehicle dimensions are not invented.
@@ -675,7 +675,7 @@ jobs:
           - Control desktop на Rust/Tauri + Leptos;
           - окремий Planner desktop на Rust/Tauri + Leptos для Windows/macOS/Linux;
           - durable чернетка Planner: додавання, видалення й перестановка точок, координати навігації, ревізії, restart recovery і 8 мов;
-          - real Valhalla preview у Planner з реальною дорожньою polyline поверх OSM без вигаданих параметрів авто;
+          - лінія дороги в Planner із файла GPX поверх карти OSM;
           - export versioned schema 1.4 ZIP із explicit planning basis, stable TripId/TripVersion/CargoId та optional matching routing snapshot;
           - Control приймає Planner ZIP або створює новий активний рейс вручну без Planner ZIP;
           - постійне локальне збереження активного рейсу та відновлення після перезапуску;
@@ -685,7 +685,7 @@ jobs:
           - інтерактивні карти;
           - schema 1.4 з immutable planning basis; Planner planning profile є snapshot конкретного розрахунку, а не прив'язкою рейсу до авто; старі schema залишаються читабельними;
           - Control веде окремий mutable actual routing context для активної сесії; зміна фактичного авто не змінює TripId або endpoint;
-          - налаштування Valhalla, bounded timeouts і живий перерахунок геометрії після зміни порядку точок; stale/late відповіді не перезаписують новіший стан;
+          - лінія дороги активного рейсу з файла GPX; після зміни маршруту її завантажують знову;
           - нативні Android та iOS/iPadOS Driver і тестові збірки з того самого коду релізу;
           - сервер Addressing Gateway для публічного зв'язку Control ↔ Driver без зберігання рейсу на сервері.
 
