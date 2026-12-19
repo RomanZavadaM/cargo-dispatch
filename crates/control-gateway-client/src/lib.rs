@@ -632,9 +632,7 @@ mod tests {
                         0 => StatusCode::BAD_GATEWAY,
                         _ => StatusCode::NO_CONTENT,
                     }
-                } else if request.method() == Method::GET
-                    && counted.load(Ordering::SeqCst) < 2
-                {
+                } else if request.method() == Method::GET && counted.load(Ordering::SeqCst) < 2 {
                     StatusCode::NOT_FOUND
                 } else {
                     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -648,9 +646,10 @@ mod tests {
         };
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
         let address = listener.local_addr().expect("address");
-        let server = tokio::spawn(async move {
-            axum::serve(listener, Router::new().fallback(gateway)).await
-        });
+        let server =
+            tokio::spawn(
+                async move { axum::serve(listener, Router::new().fallback(gateway)).await },
+            );
         let config = GatewayRelayConfig::new(
             &format!("http://{address}"),
             "http://127.0.0.1:9",

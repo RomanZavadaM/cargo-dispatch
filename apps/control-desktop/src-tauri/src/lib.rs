@@ -746,7 +746,9 @@ impl DesktopControlService {
         }
         let started = LoopbackControlServer::start(self.browser.clone())
             .await
-            .map_err(|error| format!("Не вдалося увімкнути зв'язок на цьому комп'ютері: {error}"))?;
+            .map_err(|error| {
+                format!("Не вдалося увімкнути зв'язок на цьому комп'ютері: {error}")
+            })?;
         *server = Some(started);
         drop(server);
         self.status().await
@@ -842,7 +844,9 @@ impl DesktopControlService {
             let public_driver_url = client
                 .config()
                 .public_driver_url()
-                .map_err(|error| format!("Не вдалося сформувати посилання водія через Gateway: {error}"))?
+                .map_err(|error| {
+                    format!("Не вдалося сформувати посилання водія через Gateway: {error}")
+                })?
                 .to_string();
 
             if let Err(error) = client.register().await {
@@ -895,9 +899,11 @@ impl DesktopControlService {
                 let _ = relay.client.unregister().await;
                 relay.task.abort();
             }
-            gateway.internal_server.shutdown().await.map_err(|error| {
-                format!("Не вдалося завершити зв'язок із Gateway: {error}")
-            })?;
+            gateway
+                .internal_server
+                .shutdown()
+                .await
+                .map_err(|error| format!("Не вдалося завершити зв'язок із Gateway: {error}"))?;
         }
         self.status().await
     }

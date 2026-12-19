@@ -433,7 +433,9 @@ mod tests {
             assert!(shown.contains("Control"), "{locale}: {shown}");
         }
         assert_eq!(
-            classify_problem("Не вдалося увімкнути зв'язок на цьому комп'ютері: Address already in use (os error 98)"),
+            classify_problem(
+                "Не вдалося увімкнути зв'язок на цьому комп'ютері: Address already in use (os error 98)"
+            ),
             Some(ProblemKind::PortBusy)
         );
     }
