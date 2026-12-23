@@ -4,7 +4,7 @@
 
 Disposition für eine Frachtflotte: Tour planen, zur Durchführung übergeben, mit dem Fahrer in Verbindung bleiben und den tatsächlichen Ablauf festhalten. Hauptentwicklungssprache ist **Rust**.
 
-**Stabile Version: [v0.9.2](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.9.2).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
+**Stabile Version: [v0.10.0](https://github.com/RomanZavadaM/cargo-dispatch/releases/tag/v0.10.0).** Die Entwicklung geht weiter; Testversionen stehen unter [Releases](https://github.com/RomanZavadaM/cargo-dispatch/releases).
 
 ## Bestandteile
 
