@@ -88,11 +88,15 @@ done
 test -n "$GATEWAY_URL"
 printf '%s\n' "$GATEWAY_URL" > "$RESULT_DIR/public-gateway-url.txt"
 
-for _ in $(seq 1 120); do
+# The name of a new tunnel appears in DNS after a while. The computer remembers
+# that a name was missing, so its memory is cleared before every new question.
+sleep 10
+for _ in $(seq 1 60); do
   if curl --fail --silent --max-time 10 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json" 2>/dev/null; then
     break
   fi
-  sleep 0.5
+  sudo -n resolvectl flush-caches 2>/dev/null || true
+  sleep 4
 done
 curl --fail --silent --show-error --max-time 20 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json"
 
