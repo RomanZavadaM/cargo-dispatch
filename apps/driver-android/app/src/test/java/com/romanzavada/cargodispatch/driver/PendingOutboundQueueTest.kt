@@ -94,6 +94,37 @@ class PendingOutboundQueueTest {
     }
 
     @Test
+    fun a_mark_made_offline_survives_restart_and_is_sent_with_its_age() = runBlocking<Unit> {
+        val root = root()
+        val queue = PendingOutboundQueue(root)
+        queue.enqueueCompletion("a", 1_000)
+        queue.enqueueCompletion("b", 2_000)
+        queue.enqueueCompletion("a", 3_000)
+        OutboundSender.sendCompletions(queue, { 4_000 }) { _, _ -> throw IOException("offline") }
+
+        val reopened = PendingOutboundQueue(root)
+        assertEquals(2, reopened.pendingCount())
+        val sent = mutableListOf<Pair<String, Long>>()
+        OutboundSender.sendCompletions(reopened, { 5_000 }) { point, ago -> sent += point to ago }
+        assertEquals(listOf("a" to 4_000L, "b" to 3_000L), sent)
+        assertEquals(0, reopened.pendingCount())
+        assertEquals(false, reopened.takeCompletionRefusal())
+    }
+
+    @Test
+    fun a_refused_mark_is_dropped_and_reported_once() = runBlocking<Unit> {
+        val queue = PendingOutboundQueue(root())
+        queue.enqueueCompletion("removed", 1)
+        queue.enqueueCompletion("kept", 2)
+        OutboundSender.sendCompletions(queue) { point, _ ->
+            throw ControlApiException(if (point == "removed") 409 else 503, "no")
+        }
+        assertEquals(listOf("kept"), queue.pendingCompletions().map { it.pointId })
+        assertEquals(true, queue.takeCompletionRefusal())
+        assertEquals(false, queue.takeCompletionRefusal())
+    }
+
+    @Test
     fun media_payload_and_stable_document_id_survive_restart() = runBlocking<Unit> {
         val root = root()
         val queue = PendingOutboundQueue(root)

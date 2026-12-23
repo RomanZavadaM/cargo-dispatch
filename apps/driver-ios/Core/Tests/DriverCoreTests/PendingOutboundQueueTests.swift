@@ -127,6 +127,50 @@ func mediaPayloadAndStableDocumentIdSurviveRestart() async throws {
     #expect(await reopened.pendingMedia().isEmpty)
 }
 
+private actor SentMarks {
+    var items: [String] = []
+    func add(_ point: String, _ ago: UInt64) { items.append("\(point):\(ago)") }
+}
+
+@Test
+func aMarkMadeOfflineSurvivesRestartAndIsSentWithItsAge() async throws {
+    let root = temporaryRoot("marks")
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let queue = PendingOutboundQueue(root: root)
+    try await queue.enqueueCompletion(pointId: "a", markedAtUnixMs: 1_000)
+    try await queue.enqueueCompletion(pointId: "b", markedAtUnixMs: 2_000)
+    try await queue.enqueueCompletion(pointId: "a", markedAtUnixMs: 3_000)
+    let sender = OutboundSender()
+    await sender.sendCompletions(queue: queue, now: { 4_000 }) { _, _ in
+        throw URLError(.notConnectedToInternet)
+    }
+
+    let reopened = PendingOutboundQueue(root: root)
+    #expect(await reopened.pendingCount() == 2)
+    let sent = SentMarks()
+    await sender.sendCompletions(queue: reopened, now: { 5_000 }) { await sent.add($0, $1) }
+    #expect(await sent.items == ["a:4000", "b:3000"])
+    #expect(await reopened.pendingCount() == 0)
+    #expect(await reopened.takeCompletionRefusal() == false)
+}
+
+@Test
+func aRefusedMarkIsDroppedAndReportedOnce() async throws {
+    let root = temporaryRoot("refused-marks")
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let queue = PendingOutboundQueue(root: root)
+    try await queue.enqueueCompletion(pointId: "removed", markedAtUnixMs: 1)
+    try await queue.enqueueCompletion(pointId: "kept", markedAtUnixMs: 2)
+    await OutboundSender().sendCompletions(queue: queue) { point, _ in
+        throw ControlAPIError.http(status: point == "removed" ? 409 : 503, body: "no")
+    }
+    #expect(await queue.pendingCompletions().map(\.pointId) == ["kept"])
+    #expect(await queue.takeCompletionRefusal())
+    #expect(await queue.takeCompletionRefusal() == false)
+}
+
 @Test
 func aRefusedFileStaysVisibleUntilTheDriverDecides() async throws {
     let root = temporaryRoot("refused")

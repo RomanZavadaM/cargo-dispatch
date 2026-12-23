@@ -32,11 +32,20 @@ public struct PendingMediaMetadata: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A stop marked as done that Control has not confirmed yet.
+public struct PendingCompletion: Codable, Equatable, Sendable {
+    public let pointId: String
+    public let markedAtUnixMs: UInt64
+}
+
 private struct PendingOutboundState: Codable, Equatable, Sendable {
     // Written by 0.2.0 and earlier: only the newest position. Read once and moved to `track`.
     var location: LocationUpdate?
     var track: [LocationUpdate]?
     var media: [PendingMediaMetadata]
+    var completions: [PendingCompletion]?
+    /// Control refused a mark and the driver has not been told yet.
+    var completionRefused: Bool?
 
     static let empty = PendingOutboundState(location: nil, track: [], media: [])
 }
@@ -107,6 +116,35 @@ public actor PendingOutboundQueue {
         guard remaining.count != track.count else { return }
         state.track = remaining
         try persistState()
+    }
+
+    /// Marks a stop as done; repeating it keeps the first time.
+    public func enqueueCompletion(pointId: String, markedAtUnixMs: UInt64) throws {
+        var marks = state.completions ?? []
+        guard !marks.contains(where: { $0.pointId == pointId }) else { return }
+        marks.append(PendingCompletion(pointId: pointId, markedAtUnixMs: markedAtUnixMs))
+        state.completions = marks
+        try persistState()
+    }
+
+    public func pendingCompletions() -> [PendingCompletion] {
+        state.completions ?? []
+    }
+
+    public func removeCompletion(pointId: String, refused: Bool) throws {
+        state.completions = (state.completions ?? []).filter { $0.pointId != pointId }
+        if refused {
+            state.completionRefused = true
+        }
+        try persistState()
+    }
+
+    /// True once after Control refused a mark.
+    public func takeCompletionRefusal() -> Bool {
+        guard state.completionRefused == true else { return false }
+        state.completionRefused = nil
+        try? persistState()
+        return true
     }
 
     /// Keeps a copy of the file until Control has it; it is not read into memory.
@@ -202,7 +240,7 @@ public actor PendingOutboundQueue {
 
     /// Items waiting to be sent; refused files are listed separately.
     public func pendingCount() -> Int {
-        pendingMedia().count + (state.track?.count ?? 0)
+        pendingMedia().count + (state.track?.count ?? 0) + (state.completions?.count ?? 0)
     }
 
     private func persistState() throws {
@@ -223,6 +261,7 @@ public enum PendingOutboundQueueError: Error, Equatable {
 public actor OutboundSender {
     private var sendingLocations = false
     private var sendingMedia = false
+    private var sendingCompletions = false
 
     public init() {}
 
@@ -254,6 +293,38 @@ public actor OutboundSender {
             }
         }
         return accepted
+    }
+
+    /// Sends marks in the order they were made. `send` gets the stop and how long
+    /// ago it was marked: the clock of the phone may be wrong.
+    public func sendCompletions(
+        queue: PendingOutboundQueue,
+        now: @Sendable () -> UInt64 = { UInt64(max(0, Date().timeIntervalSince1970 * 1000)) },
+        send: @Sendable (String, UInt64) async throws -> Void
+    ) async {
+        guard !sendingCompletions else { return }
+        sendingCompletions = true
+        defer { sendingCompletions = false }
+
+        for mark in await queue.pendingCompletions() {
+            var refused = false
+            let current = now()
+            let ago = current > mark.markedAtUnixMs ? current - mark.markedAtUnixMs : 0
+            do {
+                try await send(mark.pointId, ago)
+            } catch let error as ControlAPIError {
+                guard case let .http(status, _) = error,
+                      DriverProblem.isPermanentRejection(status) else { return }
+                refused = true
+            } catch {
+                return
+            }
+            do {
+                try await queue.removeCompletion(pointId: mark.pointId, refused: refused)
+            } catch {
+                return
+            }
+        }
     }
 
     public func sendMedia(client: any FileTransferAPI, queue: PendingOutboundQueue) async {

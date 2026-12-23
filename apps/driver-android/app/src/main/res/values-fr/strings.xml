@@ -19,6 +19,7 @@
     <string name="points_progress">Points effectués : %1$d sur %2$d</string>
     <string name="route_title">Itinéraire</string>
     <string name="completed">Fait</string>
+    <string name="completed_waiting">Fait · pas encore transmis</string>
     <string name="open_point">Pas encore fait</string>
     <string name="done_button">Marquer comme fait</string>
     <string name="navigate">Ouvrir dans le navigateur GPS</string>

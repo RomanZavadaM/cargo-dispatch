@@ -19,6 +19,7 @@
     <string name="points_progress">Erledigte Punkte: %1$d von %2$d</string>
     <string name="route_title">Route</string>
     <string name="completed">Erledigt</string>
+    <string name="completed_waiting">Erledigt · noch nicht gesendet</string>
     <string name="open_point">Noch offen</string>
     <string name="done_button">Als erledigt markieren</string>
     <string name="navigate">Im Navigator öffnen</string>

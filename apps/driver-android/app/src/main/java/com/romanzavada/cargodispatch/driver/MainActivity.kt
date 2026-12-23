@@ -376,7 +376,9 @@ private fun DriverScreen(
                             Text(
                                 stringResource(
                                     R.string.points_progress,
-                                    trip.points.count { it.completed },
+                                    trip.points.count {
+                                        it.completed || it.pointId in state.waitingPoints
+                                    },
                                     trip.points.size,
                                 ),
                             )
@@ -445,6 +447,7 @@ private fun DriverScreen(
                 items(trip.points, key = { it.pointId }) { point ->
                     PointCard(
                         point = point,
+                        waiting = !point.completed && point.pointId in state.waitingPoints,
                         busy = state.busy,
                         navigate = { openNavigation(context, point, NavigatorPreference.load(context)) },
                         complete = { confirmPoint = point },
@@ -781,6 +784,7 @@ private fun NavigatorCard(context: Context) {
 @Composable
 private fun PointCard(
     point: DriverPoint,
+    waiting: Boolean,
     busy: Boolean,
     navigate: () -> Unit,
     complete: () -> Unit,
@@ -796,7 +800,15 @@ private fun PointCard(
                 pointLabel(point),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Text(if (point.completed) stringResource(R.string.completed) else stringResource(R.string.open_point))
+            Text(
+                stringResource(
+                    when {
+                        point.completed -> R.string.completed
+                        waiting -> R.string.completed_waiting
+                        else -> R.string.open_point
+                    },
+                ),
+            )
             point.navigation?.let { navigation ->
                 Text(
                     navigation.address
@@ -804,7 +816,7 @@ private fun PointCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (!point.completed) {
+            if (!point.completed && !waiting) {
                 if (point.navigation != null) {
                     Button(onClick = navigate, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.navigate))

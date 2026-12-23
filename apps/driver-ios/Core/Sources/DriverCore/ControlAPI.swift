@@ -199,10 +199,12 @@ public actor ControlAPI: FileTransferAPI {
         return trip
     }
 
-    public func complete(pointId: String) async throws -> DriverTrip {
+    @discardableResult
+    public func complete(pointId: String, agoMs: UInt64) async throws -> DriverTrip {
         try await requestJSON(
             path: "/api/trip/\(token)/complete/\(pointId)",
-            method: "POST"
+            method: "POST",
+            query: [URLQueryItem(name: "ago_ms", value: String(agoMs))]
         )
     }
 

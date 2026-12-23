@@ -19,6 +19,7 @@
     <string name="points_progress">Puntos hechos: %1$d de %2$d</string>
     <string name="route_title">Ruta</string>
     <string name="completed">Hecho</string>
+    <string name="completed_waiting">Hecho · aún sin enviar</string>
     <string name="open_point">Pendiente</string>
     <string name="done_button">Marcar como hecho</string>
     <string name="navigate">Abrir en el navegador GPS</string>

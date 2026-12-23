@@ -48,8 +48,8 @@ class ControlApi(
         return trip
     }
 
-    suspend fun complete(pointId: String): DriverTrip =
-        requestJson("POST", "/api/trip/$token/complete/$pointId")
+    suspend fun complete(pointId: String, agoMs: Long): DriverTrip =
+        requestJson("POST", "/api/trip/$token/complete/$pointId?ago_ms=$agoMs")
 
     suspend fun reorder(basedOnRevision: Long, openPointIds: List<String>): DriverTrip =
         requestJson(

@@ -31,6 +31,8 @@ data class DriverUiState(
     val offline: Boolean = false,
     val pendingOutbound: Int = 0,
     val rejected: List<PendingMediaMetadata> = emptyList(),
+    /** Stops marked as done that Control has not confirmed yet. */
+    val waitingPoints: Set<String> = emptySet(),
     val problem: DriverProblem? = null,
 )
 
@@ -166,8 +168,14 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
 
     fun complete(pointId: String) {
         val client = api ?: return
+        val queue = pendingQueue ?: return
+        val markedAt = System.currentTimeMillis()
         request {
-            val trip = client.complete(pointId)
+            // Kept first, so the mark survives a lost connection and a restart.
+            queue.enqueueCompletion(pointId, markedAt)
+            updateQueueState(queue)
+            flush(client, queue)
+            val trip = client.trip()
             mutableState.value = mutableState.value.copy(trip = trip)
         }
     }
@@ -259,6 +267,7 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun flush(client: ControlApi, queue: PendingOutboundQueue) {
+        OutboundSender.sendCompletions(queue) { point, ago -> client.complete(point, ago) }
         OutboundSender.sendLocations(queue, client::sendLocation)
         OutboundSender.sendMedia(client, queue)
     }
@@ -266,10 +275,13 @@ class DriverViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun updateQueueState(queue: PendingOutboundQueue) {
         val pending = queue.pendingCount()
         val rejected = queue.rejectedMedia()
+        val waiting = queue.pendingCompletions().map { it.pointId }.toSet()
         if (pendingQueue === queue) {
+            if (queue.takeCompletionRefusal()) reportProblem(DriverProblem.RouteChanged)
             mutableState.value = mutableState.value.copy(
                 pendingOutbound = pending,
                 rejected = rejected,
+                waitingPoints = waiting,
             )
         }
     }

@@ -19,6 +19,7 @@
     <string name="points_progress">Stops done: %1$d of %2$d</string>
     <string name="route_title">Route</string>
     <string name="completed">Done</string>
+    <string name="completed_waiting">Done · not sent yet</string>
     <string name="open_point">Not done yet</string>
     <string name="done_button">Mark as done</string>
     <string name="navigate">Open in navigator</string>
