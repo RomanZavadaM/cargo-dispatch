@@ -58,15 +58,22 @@ curl --fail --silent --show-error "$GATEWAY_ORIGIN/healthz" > "$RESULT_DIR/local
 # asked again after a pause. Waits between the five attempts: 30, 60, 90, 120 s.
 # Some given addresses never start to open; then a new tunnel is asked for too.
 public_address_opens() {
-  # The name appears in DNS after a while. The computer remembers that a name
-  # was missing, so its memory is cleared before every new question.
-  sleep 10
-  for _ in $(seq 1 20); do
-    if curl --fail --silent --max-time 10 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json" 2>/dev/null; then
+  # A new name may appear in DNS only after a minute or more. Until then DNS is
+  # asked over HTTPS, so this computer does not remember that the name was missing.
+  local name="${GATEWAY_URL#https://}" started=$SECONDS known=0
+  while [ $((SECONDS - started)) -lt 300 ]; do
+    if [ "$known" -eq 0 ] && curl --fail --silent --max-time 10 \
+      -H 'accept: application/dns-json' \
+      "https://cloudflare-dns.com/dns-query?name=$name&type=A" | grep -q '"Answer"'; then
+      known=1
+      echo "The public address is in DNS after $((SECONDS - started)) s."
+      sudo -n resolvectl flush-caches 2>/dev/null || true
+    fi
+    if [ "$known" -eq 1 ] && curl --fail --silent --max-time 10 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json" 2>/dev/null; then
+      echo "The public address opens after $((SECONDS - started)) s."
       return 0
     fi
-    sudo -n resolvectl flush-caches 2>/dev/null || true
-    sleep 4
+    sleep 5
   done
   return 1
 }
