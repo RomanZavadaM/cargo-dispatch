@@ -101,6 +101,8 @@ try {
   expect((await completed()) === before, "a refused confirmation marks nothing");
   await evaluate(`window.confirm = () => true; ${doneButton}.click(); true`);
   await waitFor("stop completed in Control", async () => (await completed()) === before + 1);
+  const markedAt = (await trip()).points.find(point => point.completed).completed_at_unix_ms;
+  expect(Math.abs(Date.now() - markedAt) < 600000, "Control keeps the time of the mark");
   expect(true, "a confirmed stop is marked done in Control");
 
   const pointId = (await trip()).points.find(point => !point.completed).point_id;

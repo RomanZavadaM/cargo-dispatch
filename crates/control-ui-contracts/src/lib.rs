@@ -167,6 +167,9 @@ pub struct DashboardPoint {
     pub sequence: u32,
     pub title: String,
     pub completed: bool,
+    /// When the mark was accepted; unknown for marks made before 0.9.3.
+    #[serde(default)]
+    pub completed_at_unix_ms: Option<u64>,
     pub navigation: Option<DashboardNavigation>,
 }
 
@@ -629,6 +632,7 @@ mod tests {
             sequence: 2,
             title: "Depot".to_owned(),
             completed: false,
+            completed_at_unix_ms: None,
             navigation: None,
         }];
         assert_eq!(point_label(&points, "51515151"), "2. Depot");
