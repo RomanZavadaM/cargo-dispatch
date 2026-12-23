@@ -344,7 +344,11 @@ pub struct DamagedDocument {
 
 impl std::fmt::Display for DamagedDocument {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "stored document integrity mismatch: {}", self.original_name)
+        write!(
+            formatter,
+            "stored document integrity mismatch: {}",
+            self.original_name
+        )
     }
 }
 
