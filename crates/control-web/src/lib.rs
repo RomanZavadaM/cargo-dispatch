@@ -234,6 +234,7 @@ const I18N = {
     geoUnavailable:"Позицію визначити не вдалося. Перевірте дозвіл на геолокацію.",
     connected:"Підключено до диспетчера",
     confirmDone:"Точку виконано? Скасувати цю позначку не можна.",
+    waitingToSend:"ще не передано",
     unitB:"Б",
     unitKB:"КБ",
     unitMB:"МБ",
@@ -289,6 +290,7 @@ const I18N = {
     geoUnavailable:"The position could not be determined. Check the location permission.",
     connected:"Connected to the dispatcher",
     confirmDone:"Stop done? This mark cannot be undone.",
+    waitingToSend:"not sent yet",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -344,6 +346,7 @@ const I18N = {
     geoUnavailable:"Position nicht bestimmbar. Standortberechtigung prüfen.",
     connected:"Mit dem Disponenten verbunden",
     confirmDone:"Punkt erledigt? Diese Markierung lässt sich nicht zurücknehmen.",
+    waitingToSend:"noch nicht gesendet",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -399,6 +402,7 @@ const I18N = {
     geoUnavailable:"Position introuvable. Vérifiez l’autorisation de localisation.",
     connected:"Connecté au régulateur",
     confirmDone:"Point effectué ? Cette validation ne peut pas être annulée.",
+    waitingToSend:"pas encore transmis",
     unitB:"o",
     unitKB:"Ko",
     unitMB:"Mo",
@@ -454,6 +458,7 @@ const I18N = {
     geoUnavailable:"No se pudo obtener la posición. Revise el permiso de ubicación.",
     connected:"Conectado con el despachador",
     confirmDone:"¿Punto hecho? Esta marca no se puede deshacer.",
+    waitingToSend:"aún sin enviar",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -509,6 +514,7 @@ const I18N = {
     geoUnavailable:"위치를 확인할 수 없습니다. 위치 권한을 확인하세요.",
     connected:"배차 담당자와 연결됨",
     confirmDone:"지점을 완료했습니까? 이 표시는 취소할 수 없습니다.",
+    waitingToSend:"아직 전송되지 않음",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -564,6 +570,7 @@ const I18N = {
     geoUnavailable:"位置を取得できません。位置情報の許可を確認してください。",
     connected:"配車担当に接続中",
     confirmDone:"地点は完了しましたか？この記録は取り消せません。",
+    waitingToSend:"未送信",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -619,6 +626,7 @@ const I18N = {
     geoUnavailable:"无法确定位置，请检查定位权限。",
     connected:"已连接调度员",
     confirmDone:"该地点已完成？此标记无法撤销。",
+    waitingToSend:"尚未发送",
     unitB:"B",
     unitKB:"KB",
     unitMB:"MB",
@@ -970,6 +978,45 @@ function sizeText(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + " " + t("unitMB");
 }
 
+// A stop marked without a connection waits here with its time, also after the
+// page is opened again.
+const marksKey = "cargo-dispatch-marks|" + token;
+
+function waitingMarks() {
+  try { return JSON.parse(localStorage.getItem(marksKey)) || {}; } catch { return {}; }
+}
+
+function keepMark(pointId, markedAt) {
+  const marks = waitingMarks();
+  if (!marks[pointId]) marks[pointId] = markedAt;
+  localStorage.setItem(marksKey, JSON.stringify(marks));
+}
+
+function forgetMark(pointId) {
+  const marks = waitingMarks();
+  delete marks[pointId];
+  if (Object.keys(marks).length) localStorage.setItem(marksKey, JSON.stringify(marks));
+  else localStorage.removeItem(marksKey);
+}
+
+async function sendMarks() {
+  for (const [pointId, markedAt] of Object.entries(waitingMarks())) {
+    try {
+      // The age of the mark, not its time: the clock of the phone may be wrong.
+      const age = Math.max(0, Date.now() - markedAt);
+      await api("/complete/" + pointId + "?ago_ms=" + age, {method: "POST"});
+      forgetMark(pointId);
+    } catch (error) {
+      const status = error.status;
+      const temporary = status === undefined || status >= 500 ||
+        [401, 403, 404, 408, 429].includes(status);
+      if (temporary) return;
+      forgetMark(pointId);
+      alert(problemText(error));
+    }
+  }
+}
+
 let loadTurn = 0;
 let loading = false;
 let roadLine = null;
@@ -981,6 +1028,7 @@ async function loadTrip() {
   const turn = ++loadTurn;
   loading = true;
   try {
+    await sendMarks();
     // The road line is long and rarely changes: it is sent once.
     const known = roadLineTag;
     const response = await api(known ? "?line=" + known : "");
@@ -997,7 +1045,7 @@ async function loadTrip() {
     document.getElementById("status").textContent = t("connected");
     document.getElementById("status").className = "";
     // Drawing the same list again would close an open choice and lose a press.
-    const route = JSON.stringify([trip.local_route_revision, trip.trip_version, trip.points]);
+    const route = JSON.stringify([trip.local_route_revision, trip.trip_version, trip.points, waitingMarks()]);
     if (route !== shownRoute) {
       shownRoute = route;
       renderRoute();
@@ -1039,19 +1087,22 @@ function renderRoute() {
   }
 
   const openPoints = currentTrip.points.filter(point => !point.completed);
+  const marks = waitingMarks();
   for (const point of currentTrip.points) {
     const row = document.createElement("div");
     row.className = "point";
+    const waiting = !point.completed && Boolean(marks[point.point_id]);
     const header = document.createElement("div");
     header.className = "point-header";
     const text = document.createElement("span");
     text.className = "point-title";
     text.textContent = point.sequence + ". " + point.title +
-      (point.completed ? " — " + t("completed") : " — " + t("open")) +
+      (point.completed || waiting ? " — " + t("completed") : " — " + t("open")) +
+      (waiting ? " · " + t("waitingToSend") : "") +
       (point.completed_at_unix_ms ? " · " + new Date(point.completed_at_unix_ms).toLocaleString() : "");
     header.append(text);
 
-    if (!point.completed) {
+    if (!point.completed && !waiting) {
       const actions = document.createElement("div");
       actions.className = "point-actions";
       const done = document.createElement("button");
@@ -1059,13 +1110,9 @@ function renderRoute() {
       done.textContent = t("complete");
       done.addEventListener("click", async () => {
         if (!confirm(t("confirmDone") + String.fromCharCode(10) + point.sequence + ". " + point.title)) return;
-        try {
-          await api("/complete/" + point.point_id, {method: "POST"});
-          await loadTrip();
-        } catch (error) {
-          alert(problemText(error));
-          await loadTrip();
-        }
+        keepMark(point.point_id, Date.now());
+        renderRoute();
+        await loadTrip();
       });
       actions.append(done);
 
@@ -2109,10 +2156,29 @@ fn unix_time_ms() -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+/// The moment of a mark that waited `ago_ms` on the phone for a connection. An
+/// impossible age means a phone clock that was set in between: the time of
+/// acceptance is used then.
+fn marked_at(now_unix_ms: u64, ago_ms: u64) -> u64 {
+    const LONGEST_WAIT_MS: u64 = 31 * 24 * 60 * 60 * 1000;
+    if ago_ms > LONGEST_WAIT_MS {
+        return now_unix_ms;
+    }
+    now_unix_ms.saturating_sub(ago_ms).max(1)
+}
+
 async fn complete_point(
     State(state): State<ControlBrowserState>,
     Path((token, point_id)): Path<(String, String)>,
+    uri: Uri,
 ) -> Response {
+    let ago_ms = match query_value(uri.query(), "ago_ms") {
+        Some(_) => match query_number(uri.query(), "ago_ms") {
+            Ok(ago_ms) => ago_ms,
+            Err(status) => return status.into_response(),
+        },
+        None => 0,
+    };
     let point_id = match parse_point_id(&point_id) {
         Ok(point_id) => point_id,
         Err(status) => return status.into_response(),
@@ -2126,10 +2192,14 @@ async fn complete_point(
         Ok(trip) => trip,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if trip.complete(point_id, unix_time_ms()).is_err() {
-        return (StatusCode::CONFLICT, "point cannot be completed").into_response();
+    match trip.complete(point_id, marked_at(unix_time_ms(), ago_ms)) {
+        Ok(()) => Json(snapshot(&trip)).into_response(),
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            (StatusCode::CONFLICT, "point cannot be completed").into_response()
+        }
+        // The phone keeps the mark and sends it again.
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
-    Json(snapshot(&trip)).into_response()
 }
 
 async fn reorder_route(
@@ -2876,6 +2946,14 @@ mod tests {
     }
 
     #[test]
+    fn a_mark_that_waited_gets_the_moment_it_was_made() {
+        let now = 1_795_550_000_000;
+        assert_eq!(marked_at(now, 0), now);
+        assert_eq!(marked_at(now, 3_600_000), now - 3_600_000);
+        assert_eq!(marked_at(now, u64::MAX), now);
+    }
+
+    #[test]
     fn a_position_from_the_future_gets_the_time_of_control() {
         let sample = |observed_at_unix_ms| DriverLocationSample {
             latitude_e7: 498_393_000,
@@ -3371,6 +3449,21 @@ mod tests {
         )
         .await?;
         assert_eq!(status, 409);
+
+        let open_point = &before.points[0].point_id;
+        for (point, query, expected) in [
+            (open_point.as_str(), "?ago_ms=soon", 400),
+            ("ababababababababababababababab01", "?ago_ms=5", 409),
+            (open_point.as_str(), "?ago_ms=3600000", 200),
+        ] {
+            let path = format!("/api/trip/guard-trip-token-0001/complete/{point}{query}");
+            let (status, _, _) = http_request(server.address(), "POST", &path, &[], &[]).await?;
+            assert_eq!(status, expected);
+        }
+        let marked: DriverTripSnapshot =
+            get_json(server.address(), "/api/trip/guard-trip-token-0001").await?;
+        let waited = unix_time_ms() - marked.points[0].completed_at_unix_ms.expect("time kept");
+        assert!((3_600_000..3_660_000).contains(&waited));
 
         let invalid_location = serde_json::to_vec(&serde_json::json!({
             "latitude": 95.0,

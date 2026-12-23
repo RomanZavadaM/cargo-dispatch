@@ -19,6 +19,7 @@
     <string name="points_progress">已完成地点：%1$d / %2$d</string>
     <string name="route_title">路线</string>
     <string name="completed">已完成</string>
+    <string name="completed_waiting">已完成 · 尚未发送</string>
     <string name="open_point">未完成</string>
     <string name="done_button">标记完成</string>
     <string name="navigate">在导航中打开</string>

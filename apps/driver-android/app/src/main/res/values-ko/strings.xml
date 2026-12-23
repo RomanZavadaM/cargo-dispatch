@@ -19,6 +19,7 @@
     <string name="points_progress">완료한 지점: %2$d곳 중 %1$d곳</string>
     <string name="route_title">경로</string>
     <string name="completed">완료</string>
+    <string name="completed_waiting">완료 · 아직 전송되지 않음</string>
     <string name="open_point">미완료</string>
     <string name="done_button">완료로 표시</string>
     <string name="navigate">내비게이션으로 열기</string>

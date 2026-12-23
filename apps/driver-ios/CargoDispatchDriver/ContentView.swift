@@ -214,7 +214,9 @@ struct ContentView: View {
             Text(
                 String(
                     format: NSLocalizedString("trip.progress.format", comment: ""),
-                    trip.points.filter(\.completed).count,
+                    trip.points.filter {
+                        $0.completed || store.waitingPoints.contains($0.pointId)
+                    }.count,
                     trip.points.count
                 )
             )
@@ -367,12 +369,18 @@ struct ContentView: View {
     }
 
     private func pointRow(_ point: DriverPoint) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let waiting = !point.completed && store.waitingPoints.contains(point.pointId)
+        return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: label(of: point))
                 .font(.headline)
 
-            Text(point.completed ? "point.completed" : "point.open")
-                .font(.subheadline)
+            if waiting {
+                Text("point.completed_waiting")
+                    .font(.subheadline)
+            } else {
+                Text(point.completed ? "point.completed" : "point.open")
+                    .font(.subheadline)
+            }
 
             if let navigation = point.navigation {
                 Text(
@@ -382,7 +390,7 @@ struct ContentView: View {
                 .font(.caption)
             }
 
-            if !point.completed {
+            if !point.completed && !waiting {
                 if let destination = point.navigation {
                     Button("navigate") {
                         let choice = NavigatorChoice(rawValue: navigatorChoice) ?? .ask

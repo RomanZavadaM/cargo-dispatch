@@ -19,6 +19,7 @@
     <string name="points_progress">完了した地点：%1$d / %2$d</string>
     <string name="route_title">経路</string>
     <string name="completed">完了</string>
+    <string name="completed_waiting">完了 · 未送信</string>
     <string name="open_point">未完了</string>
     <string name="done_button">完了にする</string>
     <string name="navigate">ナビで開く</string>

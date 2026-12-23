@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 object OutboundSender {
     private val locationLock = Mutex()
     private val mediaLock = Mutex()
+    private val completionLock = Mutex()
 
     /**
      * Sends positions oldest first and stops at the first failure that a later
@@ -39,6 +40,29 @@ object OutboundSender {
             queue.removeLocationThrough(next.observedAtUnixMs)
         }
         accepted
+    }
+
+    /**
+     * Sends marks in the order they were made. [send] gets the stop and how long
+     * ago it was marked: the clock of the phone may be wrong.
+     */
+    suspend fun sendCompletions(
+        queue: PendingOutboundQueue,
+        now: () -> Long = System::currentTimeMillis,
+        send: suspend (String, Long) -> Unit,
+    ) = completionLock.withLock {
+        for (mark in queue.pendingCompletions()) {
+            var refused = false
+            try {
+                send(mark.pointId, (now() - mark.markedAtUnixMs).coerceAtLeast(0))
+            } catch (problem: ControlApiException) {
+                if (!DriverProblem.isPermanentRejection(problem.statusCode)) return@withLock
+                refused = true
+            } catch (_: IOException) {
+                return@withLock
+            }
+            queue.removeCompletion(mark.pointId, refused)
+        }
     }
 
     suspend fun sendMedia(client: FileTransferApi, queue: PendingOutboundQueue) = mediaLock.withLock {

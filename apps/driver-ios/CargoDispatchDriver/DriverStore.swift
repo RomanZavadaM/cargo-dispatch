@@ -9,6 +9,8 @@ final class DriverStore: ObservableObject {
     @Published var offline = false
     @Published var pendingOutbound = 0
     @Published var rejected: [PendingMediaMetadata] = []
+    /// Stops marked as done that Control has not confirmed yet.
+    @Published var waitingPoints: Set<String> = []
     @Published var problem: DriverProblem?
 
     private var api: ControlAPI?
@@ -111,6 +113,7 @@ final class DriverStore: ObservableObject {
         problem = nil
         pendingOutbound = 0
         rejected = []
+        waitingPoints = []
         sessionStore.clear()
     }
 
@@ -153,9 +156,17 @@ final class DriverStore: ObservableObject {
     }
 
     func complete(pointId: String) {
-        guard let api else { return }
+        guard let api, let pendingQueue else { return }
+        let markedAtUnixMs = UInt64(max(0, Date().timeIntervalSince1970 * 1000))
         perform {
-            self.trip = try await api.complete(pointId: pointId)
+            // Kept first, so the mark survives a lost connection and a restart.
+            try await pendingQueue.enqueueCompletion(
+                pointId: pointId,
+                markedAtUnixMs: markedAtUnixMs
+            )
+            await self.updateQueueState(pendingQueue)
+            await self.flush(client: api, queue: pendingQueue)
+            self.trip = try await api.trip()
         }
     }
 
@@ -193,6 +204,9 @@ final class DriverStore: ObservableObject {
                 try await queue.enqueueLocation(update)
             } catch {
                 problem = .unknown
+            }
+            await sender.sendCompletions(queue: queue) {
+                try await client.complete(pointId: $0, agoMs: $1)
             }
             let accepted = await sender.sendLocations(queue: queue) {
                 try await client.sendLocation($0)
@@ -288,6 +302,9 @@ final class DriverStore: ObservableObject {
     }
 
     private func flush(client: ControlAPI, queue: PendingOutboundQueue) async {
+        await sender.sendCompletions(queue: queue) {
+            try await client.complete(pointId: $0, agoMs: $1)
+        }
         await sender.sendLocations(queue: queue) {
             try await client.sendLocation($0)
         }
@@ -297,7 +314,12 @@ final class DriverStore: ObservableObject {
     private func updateQueueState(_ queue: PendingOutboundQueue) async {
         let count = await queue.pendingCount()
         let refused = await queue.rejectedMedia()
+        let waiting = await queue.pendingCompletions().map(\.pointId)
         if pendingQueue === queue {
+            if await queue.takeCompletionRefusal() {
+                problem = .routeChanged
+            }
+            waitingPoints = Set(waiting)
             pendingOutbound = count
             rejected = refused
         }

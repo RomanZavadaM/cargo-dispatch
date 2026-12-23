@@ -25,12 +25,22 @@ data class PendingMediaMetadata(
     val rejectedStatus: Int? = null,
 )
 
+/** A stop marked as done that Control has not confirmed yet. */
+@Serializable
+data class PendingCompletion(
+    val pointId: String,
+    val markedAtUnixMs: Long,
+)
+
 @Serializable
 private data class PendingOutboundState(
     // Written by 0.2.0 and earlier: only the newest position. Read once and moved to [track].
     val location: LocationUpdate? = null,
     val track: List<LocationUpdate> = emptyList(),
     val media: List<PendingMediaMetadata> = emptyList(),
+    val completions: List<PendingCompletion> = emptyList(),
+    /** Control refused a mark and the driver has not been told yet. */
+    val completionRefused: Boolean = false,
 )
 
 class PendingOutboundQueue(
@@ -69,6 +79,44 @@ class PendingOutboundQueue(
                 state = state.copy(track = remaining)
                 saveState()
             }
+        }
+    }
+
+    /** Marks a stop as done; repeating it keeps the first time. */
+    suspend fun enqueueCompletion(pointId: String, markedAtUnixMs: Long) =
+        withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                if (state.completions.none { it.pointId == pointId }) {
+                    val mark = PendingCompletion(pointId, markedAtUnixMs)
+                    state = state.copy(completions = state.completions + mark)
+                    saveState()
+                }
+            }
+        }
+
+    suspend fun pendingCompletions(): List<PendingCompletion> = withContext(Dispatchers.IO) {
+        synchronized(lock) { state.completions }
+    }
+
+    suspend fun removeCompletion(pointId: String, refused: Boolean) = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            state = state.copy(
+                completions = state.completions.filterNot { it.pointId == pointId },
+                completionRefused = state.completionRefused || refused,
+            )
+            saveState()
+        }
+    }
+
+    /** True once after Control refused a mark. */
+    suspend fun takeCompletionRefusal(): Boolean = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            val refused = state.completionRefused
+            if (refused) {
+                state = state.copy(completionRefused = false)
+                saveState()
+            }
+            refused
         }
     }
 
@@ -156,7 +204,8 @@ class PendingOutboundQueue(
     /** Items waiting to be sent; refused files are listed separately. */
     suspend fun pendingCount(): Int = withContext(Dispatchers.IO) {
         synchronized(lock) {
-            state.media.count { it.rejectedStatus == null } + state.track.size
+            state.media.count { it.rejectedStatus == null } +
+                state.track.size + state.completions.size
         }
     }
 

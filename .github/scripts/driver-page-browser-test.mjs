@@ -192,12 +192,23 @@ try {
   expect(await evaluate('window.shownAlerts[0].startsWith("Рейс щойно змінився")'),
     "a refused action is explained in words, not as a status code");
 
+  // The refused mark is gone, so the same stop can be marked again: offline now.
+  const doneBefore = await completed();
+  const waitingRow = '[...document.querySelectorAll("#points .point")].filter(row => row.innerText.includes("ще не передано")).length === 1';
   await evaluate('window.fetch = () => Promise.reject(new TypeError("offline")); true');
+  await evaluate(`${doneButton}.click(); true`);
+  await waitFor("mark waits for a connection", pageHas(waitingRow));
   await waitFor("offline status", pageHas('document.getElementById("status").textContent.startsWith("Немає зв’язку")'));
+  expect((await completed()) === doneBefore, "an offline mark is not in Control yet");
+  await sleep(4000);
   await evaluate("window.fetch = window.realFetch; true");
   await waitFor("status recovers", pageHas(
     'document.getElementById("status").textContent === "Підключено до диспетчера" && document.getElementById("status").className === ""'));
   expect(true, "the connection state turns red when offline and recovers afterwards");
+  await waitFor("offline mark reaches Control", async () => (await completed()) === doneBefore + 1);
+  const offlineMark = Math.max(...(await trip()).points.map(point => point.completed_at_unix_ms || 0));
+  expect(Date.now() - offlineMark >= 4000, "an offline mark keeps the moment it was made");
+  await waitFor("mark is shown as sent", pageHas(`!(${waitingRow})`));
 
   for (const [locale, label] of [["en", "Mark as done"], ["de", "Als erledigt markieren"], ["ja", "完了にする"], ["zh-Hans", "标记完成"]]) {
     // A block: every evaluation shares one global scope.

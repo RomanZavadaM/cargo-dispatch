@@ -19,6 +19,7 @@
     <string name="points_progress">Виконано точок: %1$d з %2$d</string>
     <string name="route_title">Маршрут</string>
     <string name="completed">Виконано</string>
+    <string name="completed_waiting">Виконано · ще не передано</string>
     <string name="open_point">Ще не виконано</string>
     <string name="done_button">Позначити виконаною</string>
     <string name="navigate">Відкрити в навігаторі</string>

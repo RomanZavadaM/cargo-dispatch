@@ -135,6 +135,7 @@ class DriverTrackingService : Service() {
         val pending = queue ?: return
         val client = api ?: return
         try {
+            OutboundSender.sendCompletions(pending) { point, ago -> client.complete(point, ago) }
             OutboundSender.sendLocations(pending, client::sendLocation)
         } finally {
             updateNotification()
