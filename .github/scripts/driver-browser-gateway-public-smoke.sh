@@ -56,9 +56,26 @@ curl --fail --silent --show-error "$GATEWAY_ORIGIN/healthz" > "$RESULT_DIR/local
 
 # The free temporary tunnel is often refused for a while (HTTP 429), so it is
 # asked again after a pause. Waits between the five attempts: 30, 60, 90, 120 s.
+# Some given addresses never start to open; then a new tunnel is asked for too.
+public_address_opens() {
+  # The name appears in DNS after a while. The computer remembers that a name
+  # was missing, so its memory is cleared before every new question.
+  sleep 10
+  for _ in $(seq 1 20); do
+    if curl --fail --silent --max-time 10 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json" 2>/dev/null; then
+      return 0
+    fi
+    sudo -n resolvectl flush-caches 2>/dev/null || true
+    sleep 4
+  done
+  return 1
+}
+
 GATEWAY_URL=""
 for attempt in 1 2 3 4 5; do
+  GATEWAY_URL=""
   : > "$CLOUDFLARED_LOG"
+  : > "$CLOUDFLARED_STDOUT"
   HOME="$PWD/$RESULT_DIR/cloudflared-home" \
     "$RESULT_DIR/cloudflared" tunnel --no-autoupdate --url "$GATEWAY_ORIGIN" \
     --loglevel info --logfile "$CLOUDFLARED_LOG" > "$CLOUDFLARED_STDOUT" 2>&1 &
@@ -72,11 +89,11 @@ for attempt in 1 2 3 4 5; do
     fi
     sleep 0.5
   done
-  if [ -n "$GATEWAY_URL" ]; then
+  if [ -n "$GATEWAY_URL" ] && public_address_opens; then
     break
   fi
 
-  echo "No public address on attempt $attempt."
+  echo "No working public address on attempt $attempt: ${GATEWAY_URL:-none given}."
   cat "$CLOUDFLARED_STDOUT"
   cat "$CLOUDFLARED_LOG" 2>/dev/null || true
   kill "$TUNNEL_PID" 2>/dev/null || true
@@ -88,16 +105,6 @@ done
 test -n "$GATEWAY_URL"
 printf '%s\n' "$GATEWAY_URL" > "$RESULT_DIR/public-gateway-url.txt"
 
-# The name of a new tunnel appears in DNS after a while. The computer remembers
-# that a name was missing, so its memory is cleared before every new question.
-sleep 10
-for _ in $(seq 1 60); do
-  if curl --fail --silent --max-time 10 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json" 2>/dev/null; then
-    break
-  fi
-  sudo -n resolvectl flush-caches 2>/dev/null || true
-  sleep 4
-done
 curl --fail --silent --show-error --max-time 20 "$GATEWAY_URL/healthz" > "$RESULT_DIR/public-health.json"
 
 CARGO_DISPATCH_SMOKE_GATEWAY_BASE_URL="$GATEWAY_URL" \
