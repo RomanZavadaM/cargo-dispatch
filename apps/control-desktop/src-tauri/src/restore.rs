@@ -65,6 +65,10 @@ impl DesktopControlService {
             token: token.trim().to_owned(),
             folder_path: folder_path.trim().to_owned(),
         };
+        // The trip may have been connected again by hand, from the same folder.
+        if let Ok(mut unopened) = self.unopened.lock() {
+            unopened.retain(|trip| trip.folder != session.folder_path);
+        }
         self.change_memory(|stored| {
             stored.sessions.retain(|known| {
                 known.folder_path != session.folder_path && known.token != session.token
@@ -79,22 +83,87 @@ impl DesktopControlService {
     }
 
     /// Connects the trips of the previous session with the same driver links. A
-    /// folder that cannot be opened now stays remembered for the next start.
+    /// folder that cannot be opened now stays remembered and is shown with the
+    /// reason.
     pub(crate) async fn restore(&self) {
         let Some(path) = &self.memory else {
             return;
         };
         let stored = read(path);
         for session in stored.sessions {
-            // Only active trips are remembered, so a report in such a folder
-            // comes from a close that did not finish.
-            let _ = discard_unfinished_close(Path::new(&session.folder_path));
-            let _ = self
-                .register_trip(RegisterTripInput {
-                    folder_path: session.folder_path,
-                    token: session.token,
-                })
-                .await;
+            let _ = self.reopen(session.token, session.folder_path).await;
         }
+    }
+
+    async fn reopen(&self, token: String, folder_path: String) -> Result<(), String> {
+        // Only active trips are remembered, so a report in such a folder
+        // comes from a close that did not finish.
+        let _ = discard_unfinished_close(Path::new(&folder_path));
+        let opened = self
+            .register_trip(RegisterTripInput {
+                folder_path: folder_path.clone(),
+                token: token.clone(),
+            })
+            .await;
+        let mut unopened = self
+            .unopened
+            .lock()
+            .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?;
+        let shown = unopened.iter().position(|trip| trip.token == token);
+        match opened {
+            Ok(_) => {
+                if let Some(index) = shown {
+                    unopened.remove(index);
+                }
+                Ok(())
+            }
+            Err(problem) => {
+                let trip = UnopenedTrip {
+                    reason: unopened_reason(Path::new(&folder_path)),
+                    token,
+                    folder: folder_path,
+                };
+                match shown {
+                    Some(index) => unopened[index] = trip,
+                    None => unopened.push(trip),
+                }
+                Err(problem)
+            }
+        }
+    }
+
+    pub(crate) async fn retry_unopened(&self, token: &str) -> Result<ControlUiStatus, String> {
+        let folder = self
+            .unopened
+            .lock()
+            .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
+            .iter()
+            .find(|trip| trip.token == token)
+            .map(|trip| trip.folder.clone())
+            .ok_or_else(|| "Сесію не знайдено".to_owned())?;
+        self.reopen(token.to_owned(), folder).await?;
+        self.status().await
+    }
+
+    pub(crate) async fn forget_unopened(&self, token: &str) -> Result<ControlUiStatus, String> {
+        self.forget_session(token)?;
+        self.unopened
+            .lock()
+            .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
+            .retain(|trip| trip.token != token);
+        self.status().await
+    }
+}
+
+fn unopened_reason(folder: &Path) -> UnopenedReason {
+    if !folder.is_dir() {
+        return UnopenedReason::FolderMissing;
+    }
+    match TripFolder::open_detected(folder) {
+        Err(error) => match DamagedDocument::from_error(&error) {
+            Some(document) => UnopenedReason::Document(document.original_name.clone()),
+            None => UnopenedReason::Unreadable,
+        },
+        Ok(_) => UnopenedReason::Unreadable,
     }
 }

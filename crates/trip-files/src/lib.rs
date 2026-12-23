@@ -336,6 +336,32 @@ fn stored_document_path(root: &Path, document: &StoredDocument) -> PathBuf {
         .join(&document.stored_name)
 }
 
+/// A document of the trip whose file is gone or is not the recorded one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DamagedDocument {
+    pub original_name: String,
+}
+
+impl std::fmt::Display for DamagedDocument {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "stored document integrity mismatch: {}",
+            self.original_name
+        )
+    }
+}
+
+impl std::error::Error for DamagedDocument {}
+
+impl DamagedDocument {
+    /// The document that kept a trip folder from opening, if that was the reason.
+    #[must_use]
+    pub fn from_error(error: &io::Error) -> Option<&Self> {
+        error.get_ref()?.downcast_ref()
+    }
+}
+
 fn hash_file(path: &Path) -> io::Result<(u64, [u8; 32])> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
@@ -1367,9 +1393,18 @@ impl TripFolder {
             this.cursor += 1;
         }
         for document in this.documents.values() {
-            let (size, sha256) = hash_file(&stored_document_path(path, document))?;
-            if size != document.size || sha256 != document.sha256 {
-                return Err(invalid("stored document integrity mismatch"));
+            let intact = match hash_file(&stored_document_path(path, document)) {
+                Ok((size, sha256)) => size == document.size && sha256 == document.sha256,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+                Err(error) => return Err(error),
+            };
+            if !intact {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    DamagedDocument {
+                        original_name: document.original_name.clone(),
+                    },
+                ));
             }
         }
         Ok(this)

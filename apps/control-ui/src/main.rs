@@ -11,8 +11,8 @@ use cargo_dispatch_control_ui_contracts::{
     ListenerMode, MapService, OpenPackageInput, OpenTripRouteInput, OpenedPackage, OpenedRoute,
     OperatorDocumentInput, PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput,
     RepeatTripInput, RepeatedTrip, SaveDocumentInput, SavePointInput, SessionInput,
-    StartGatewayInput, StartLanInput, TripDashboard, UpdateSessionMetadataInput, format_file_size,
-    parse_coordinates, parse_figures, point_label,
+    StartGatewayInput, StartLanInput, TripDashboard, UnopenedReason, UpdateSessionMetadataInput,
+    format_file_size, parse_coordinates, parse_figures, point_label,
 };
 use leptos::{prelude::*, task::spawn_local};
 use serde::{Serialize, de::DeserializeOwned};
@@ -1407,6 +1407,26 @@ fn ControlApp() -> impl IntoView {
         });
     };
 
+    let change_unopened = move |command: &'static str, token: String| {
+        if busy.get_untracked() {
+            return;
+        }
+        busy.set(true);
+        spawn_local(async move {
+            let input = SessionInput { token };
+            let result = invoke(command, &serde_json::json!({ "input": input })).await;
+            let text = strings(locale.get_untracked());
+            set_status_result(
+                result,
+                if command == "retry_unopened_trip" {
+                    text.trip_registered
+                } else {
+                    text.trip_forgotten
+                },
+            );
+        });
+    };
+
     let stop_gateway = move |_| {
         if busy.get_untracked() {
             return;
@@ -1703,6 +1723,47 @@ fn ControlApp() -> impl IntoView {
                 <p class="note" class:hidden=move || status.get().is_some_and(|current| !current.sessions.is_empty())>
                     {move || strings(locale.get()).no_trips}
                 </p>
+                <For
+                    each=move || status.get().map(|current| current.unopened).unwrap_or_default()
+                    key=|trip| format!("{}|{:?}", trip.token, trip.reason)
+                    children=move |trip| {
+                        let retry_token = trip.token.clone();
+                        let forget_token = trip.token.clone();
+                        let reason = trip.reason.clone();
+                        view! {
+                            <div class="warn">
+                                <p><strong>{move || strings(locale.get()).unopened_title}</strong></p>
+                                <p>{move || {
+                                    let text = strings(locale.get());
+                                    match &reason {
+                                        UnopenedReason::FolderMissing => text.unopened_missing.to_owned(),
+                                        UnopenedReason::Document(name) => {
+                                            format!("{} {name}", text.unopened_document)
+                                        }
+                                        UnopenedReason::Unreadable => text.unopened_unreadable.to_owned(),
+                                    }
+                                }}</p>
+                                <code class="link-text">{trip.folder}</code>
+                                <div class="actions">
+                                    <button
+                                        type="button"
+                                        disabled=move || busy.get()
+                                        on:click=move |_| change_unopened("retry_unopened_trip", retry_token.clone())
+                                    >
+                                        {move || strings(locale.get()).try_again}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled=move || busy.get()
+                                        on:click=move |_| change_unopened("forget_unopened_trip", forget_token.clone())
+                                    >
+                                        {move || strings(locale.get()).forget_trip}
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                />
                 <ul>
                     <For
                         each=move || status.get().map(|current| current.sessions).unwrap_or_default()
@@ -1956,12 +2017,6 @@ fn ControlApp() -> impl IntoView {
                         <h2>{move || strings(locale.get()).connect_trip}</h2>
                         <button type="button" on:click=move |_| dialog.set(None)>
                             {move || strings(locale.get()).close}
-                        </button>
-                    </div>
-                    <div class="warn" class:hidden=move || status.get().and_then(|current| current.gateway).is_none()>
-                        <p>{move || strings(locale.get()).add_blocked}</p>
-                        <button type="button" on:click=stop_gateway disabled=move || busy.get()>
-                            {move || strings(locale.get()).disable_gateway}
                         </button>
                     </div>
                     <label class="choice" class:selected=move || !add_manual.get()>

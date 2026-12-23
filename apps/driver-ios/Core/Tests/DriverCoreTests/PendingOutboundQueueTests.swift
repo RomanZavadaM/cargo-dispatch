@@ -127,6 +127,15 @@ func mediaPayloadAndStableDocumentIdSurviveRestart() async throws {
     #expect(await reopened.pendingMedia().isEmpty)
 }
 
+@Test
+func aPositionIsRecordedAtMostOnceInFifteenSeconds() {
+    #expect(TrackingInterval.waitMs(last: nil, next: 5) == 0)
+    #expect(TrackingInterval.waitMs(last: 1_000, next: 2_000) == 14_000)
+    #expect(TrackingInterval.waitMs(last: 1_000, next: 16_000) == 0)
+    // The clock was set back: tracking goes on.
+    #expect(TrackingInterval.waitMs(last: 9_000, next: 1_000) == 0)
+}
+
 private actor SentMarks {
     var items: [String] = []
     func add(_ point: String, _ ago: UInt64) { items.append("\(point):\(ago)") }

@@ -107,11 +107,31 @@ pub struct UpdateSessionMetadataInput {
     pub vehicle_type: Option<String>,
 }
 
+/// Why a remembered trip is not in the list after a start.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnopenedReason {
+    FolderMissing,
+    /// A document was changed or removed; its name.
+    Document(String),
+    Unreadable,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UnopenedTrip {
+    pub token: String,
+    pub folder: String,
+    pub reason: UnopenedReason,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ControlUiStatus {
     pub listener: Option<ListenerStatus>,
     pub gateway: Option<GatewayStatus>,
     pub sessions: Vec<SessionStatus>,
+    /// Trips of the previous session that could not be opened.
+    #[serde(default)]
+    pub unopened: Vec<UnopenedTrip>,
 }
 
 /// One address the dispatcher can hand to a driver.
@@ -542,6 +562,7 @@ mod tests {
             listener: None,
             gateway: None,
             sessions,
+            unopened: Vec::new(),
         }
     }
 
