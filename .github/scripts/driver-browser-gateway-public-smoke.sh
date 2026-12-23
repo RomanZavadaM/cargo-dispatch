@@ -71,6 +71,17 @@ public_address_opens() {
   return 1
 }
 
+# The resolver of the GitHub computer may not find a new address for a long time,
+# while the public resolver of Cloudflare already knows it. Only there it is replaced.
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  NETWORK_INTERFACE="$(ip route show default | awk '{print $5; exit}')"
+  sudo -n resolvectl dns "$NETWORK_INTERFACE" 1.1.1.1 1.0.0.1
+  sudo -n resolvectl domain "$NETWORK_INTERFACE" '~.'
+  sudo -n resolvectl flush-caches
+  resolvectl status "$NETWORK_INTERFACE" > "$RESULT_DIR/resolver.txt" 2>&1 || true
+  getent hosts api.trycloudflare.com
+fi
+
 GATEWAY_URL=""
 for attempt in 1 2 3 4 5; do
   GATEWAY_URL=""
