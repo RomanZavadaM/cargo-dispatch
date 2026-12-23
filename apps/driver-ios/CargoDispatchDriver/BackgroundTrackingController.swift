@@ -9,6 +9,11 @@ final class BackgroundTrackingController: NSObject, ObservableObject, @preconcur
     private var pendingStart = false
     private var onUpdate: ((LocationUpdate) -> Void)?
     private var onFailure: (() -> Void)?
+    private var lastRecordedAt: UInt64?
+    /// The newest position that came too early. It is recorded when its time
+    /// comes, so the place where the vehicle stopped is not lost.
+    private var held: LocationUpdate?
+    private var heldDelivery: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -47,6 +52,10 @@ final class BackgroundTrackingController: NSObject, ObservableObject, @preconcur
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         isTracking = false
+        heldDelivery?.cancel()
+        heldDelivery = nil
+        held = nil
+        lastRecordedAt = nil
         onUpdate = nil
         onFailure = nil
     }
@@ -72,14 +81,32 @@ final class BackgroundTrackingController: NSObject, ObservableObject, @preconcur
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard isTracking, let location = locations.last else { return }
 
-        onUpdate?(
-            LocationUpdate(
-                latitude: location.coordinate.latitude,
-                longitude: location.coordinate.longitude,
-                accuracyM: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
-                observedAtUnixMs: UInt64(max(0, location.timestamp.timeIntervalSince1970 * 1000))
-            )
+        let update = LocationUpdate(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            accuracyM: location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil,
+            observedAtUnixMs: UInt64(max(0, location.timestamp.timeIntervalSince1970 * 1000))
         )
+        let wait = TrackingInterval.waitMs(last: lastRecordedAt, next: update.observedAtUnixMs)
+        if wait == 0 {
+            record(update)
+            return
+        }
+        held = update
+        guard heldDelivery == nil else { return }
+        heldDelivery = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int64(wait)))
+            guard !Task.isCancelled, let self, let latest = self.held else { return }
+            self.record(latest)
+        }
+    }
+
+    private func record(_ update: LocationUpdate) {
+        heldDelivery?.cancel()
+        heldDelivery = nil
+        held = nil
+        lastRecordedAt = update.observedAtUnixMs
+        onUpdate?(update)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

@@ -17,7 +17,7 @@ use cargo_dispatch_control_ui_contracts::{
     ListenerMode, ListenerStatus, OpenPackageInput, OpenedPackage, OperatorDocumentInput,
     PickedFile, RegisterTripInput, RemovePointInput, ReorderRouteInput, SaveDocumentInput,
     SavePointInput, SessionInput, SessionStatus, StartGatewayInput, StartLanInput, TripDashboard,
-    UpdateSessionMetadataInput,
+    UnopenedReason, UnopenedTrip, UpdateSessionMetadataInput,
 };
 use cargo_dispatch_control_web::RouteAuthor;
 use cargo_dispatch_control_web::{
@@ -26,8 +26,8 @@ use cargo_dispatch_control_web::{
 };
 use cargo_dispatch_domain::{DocumentId, DriverEndpointId, PointId, TripId};
 use cargo_dispatch_trip_files::{
-    ActiveTripSessionMetadata, DocumentDirection, DocumentStoreDraft, ManualTripCreateDraft,
-    TripFolder, discard_unfinished_close, package_header, verify_archive,
+    ActiveTripSessionMetadata, DamagedDocument, DocumentDirection, DocumentStoreDraft,
+    ManualTripCreateDraft, TripFolder, discard_unfinished_close, package_header, verify_archive,
 };
 use std::{
     collections::BTreeMap,
@@ -61,8 +61,56 @@ struct GatewayRelayTask {
     public_driver_url: String,
 }
 
+impl GatewayRelayTask {
+    fn spawn(client: ControlGatewayClient, public_driver_url: String) -> Self {
+        let (shutdown, shutdown_rx) = watch::channel(false);
+        let runner = client.clone();
+        let task = tokio::spawn(async move {
+            let _ = runner.run_registered(shutdown_rx).await;
+        });
+        Self {
+            client,
+            shutdown,
+            task,
+            public_driver_url,
+        }
+    }
+
+    async fn stop(self) {
+        let _ = self.shutdown.send(true);
+        let _ = self.client.unregister().await;
+        self.task.abort();
+    }
+}
+
+/// The connection of one trip with the Gateway and the public link of its driver.
+fn prepare_relay(
+    gateway_base_url: &str,
+    local_control_base_url: &str,
+    control_secret: &str,
+    token: &str,
+) -> Result<(ControlGatewayClient, String), String> {
+    let config = GatewayRelayConfig::new(
+        gateway_base_url,
+        local_control_base_url,
+        control_secret,
+        token,
+    )
+    .map_err(|error| format!("Некоректні налаштування Gateway: {error}"))?;
+    let client = ControlGatewayClient::new(config)
+        .map_err(|error| format!("Не вдалося підготувати Gateway-клієнт: {error}"))?;
+    let public_driver_url = client
+        .config()
+        .public_driver_url()
+        .map_err(|error| format!("Не вдалося сформувати посилання водія через Gateway: {error}"))?
+        .to_string();
+    Ok((client, public_driver_url))
+}
+
 struct GatewayRelayRuntime {
     base_url: String,
+    /// Kept only while the connection is on, for trips added later.
+    control_secret: String,
     internal_server: LoopbackControlServer,
     relays: BTreeMap<String, GatewayRelayTask>,
 }
@@ -75,6 +123,8 @@ struct DesktopControlService {
     /// Where connected trips are remembered; `None` keeps nothing.
     memory: Option<PathBuf>,
     memory_lock: Mutex<()>,
+    /// Remembered trips that could not be opened.
+    unopened: Mutex<Vec<UnopenedTrip>>,
 }
 
 impl Default for DesktopControlService {
@@ -86,6 +136,7 @@ impl Default for DesktopControlService {
             sessions: Mutex::new(BTreeMap::new()),
             memory: None,
             memory_lock: Mutex::new(()),
+            unopened: Mutex::new(Vec::new()),
         }
     }
 }
@@ -352,12 +403,6 @@ impl DesktopControlService {
         token: &str,
         trip_id_text: Option<&str>,
     ) -> Result<(), String> {
-        if self.gateway.lock().await.is_some() {
-            return Err(
-                "Спочатку вимкніть публічну Gateway-трансляцію, потім додайте новий рейс."
-                    .to_owned(),
-            );
-        }
         if !valid_session_token(token) {
             return Err(
                 "Код сесії має містити 16–128 латинських літер, цифр, '-' або '_'".to_owned(),
@@ -587,7 +632,7 @@ impl DesktopControlService {
                 token.clone(),
                 RegisteredSession {
                     trip_id: trip_id_text,
-                    token,
+                    token: token.clone(),
                     operator_display_name: persisted_metadata.display_name,
                     endpoint_id: persisted_metadata.endpoint_id,
                     endpoint_label: persisted_metadata.endpoint_label,
@@ -595,18 +640,37 @@ impl DesktopControlService {
                     vehicle_type: persisted_metadata.vehicle_type,
                 },
             );
+        self.relay_added_trip(&token).await?;
 
         self.status().await
+    }
+
+    /// Gives a trip added while the Gateway is on its public link. Registration
+    /// is left to the relay itself: it repeats after a lost connection.
+    async fn relay_added_trip(&self, token: &str) -> Result<(), String> {
+        let mut gateway = self.gateway.lock().await;
+        let Some(gateway) = gateway.as_mut() else {
+            return Ok(());
+        };
+        if gateway.relays.contains_key(token) {
+            return Ok(());
+        }
+        let (client, public_driver_url) = prepare_relay(
+            &gateway.base_url,
+            &format!("http://{}", gateway.internal_server.address()),
+            &gateway.control_secret,
+            token,
+        )?;
+        gateway.relays.insert(
+            token.to_owned(),
+            GatewayRelayTask::spawn(client, public_driver_url),
+        );
+        Ok(())
     }
 
     /// Closes one trip; points that were not completed stay so in its summary.
     async fn close_trip(&self, input: SessionInput) -> Result<ClosedTrip, String> {
         let token = input.token.trim().to_owned();
-        if self.gateway.lock().await.is_some() {
-            return Err(
-                "Спочатку вимкніть публічну Gateway-трансляцію, потім закрийте рейс.".to_owned(),
-            );
-        }
         let (trip_id_text, display_name) = self
             .sessions
             .lock()
@@ -632,7 +696,20 @@ impl DesktopControlService {
         let browser = self.browser.clone();
         let link = token.clone();
         let folder = tokio::task::spawn_blocking(move || {
-            browser.close_session(&link, &archive_name, completed_at)
+            // A driver who is online asks for the trip every few seconds; such a
+            // short request only delays the closing.
+            let mut attempts = 0;
+            loop {
+                match browser.close_session(&link, &archive_name, completed_at) {
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::WouldBlock && attempts < 50 =>
+                    {
+                        attempts += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    result => break result,
+                }
+            }
         })
         .await
         .map_err(|error| format!("Не вдалося відкрити чи перенести вибрану папку: {error}"))?
@@ -643,6 +720,15 @@ impl DesktopControlService {
             .lock()
             .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
             .remove(&token);
+        let relay = self
+            .gateway
+            .lock()
+            .await
+            .as_mut()
+            .and_then(|gateway| gateway.relays.remove(&token));
+        if let Some(relay) = relay {
+            relay.stop().await;
+        }
         self.forget_session(&token)?;
         Ok(ClosedTrip {
             status: self.status().await?,
@@ -792,6 +878,12 @@ impl DesktopControlService {
             return Err("Потрібно вказати HTTPS-адресу Gateway.".to_owned());
         }
 
+        // Held until the end, so a trip added meanwhile is not left out.
+        let mut gateway = self.gateway.lock().await;
+        if gateway.is_some() {
+            return Err("Публічна Gateway-трансляція вже запущена.".to_owned());
+        }
+
         let session_tokens = self
             .sessions
             .lock()
@@ -803,11 +895,6 @@ impl DesktopControlService {
             return Err("Спочатку підключіть хоча б один рейс.".to_owned());
         }
 
-        let mut gateway = self.gateway.lock().await;
-        if gateway.is_some() {
-            return Err("Публічна Gateway-трансляція вже запущена.".to_owned());
-        }
-
         let internal_server = LoopbackControlServer::start(self.browser.clone())
             .await
             .map_err(|error| {
@@ -817,46 +904,28 @@ impl DesktopControlService {
 
         let mut prepared: Vec<(String, ControlGatewayClient, String)> = Vec::new();
         for token in session_tokens {
-            let config = match GatewayRelayConfig::new(
+            let relay = match prepare_relay(
                 &gateway_base_url,
                 &local_control_base_url,
-                input.control_secret.clone(),
-                token.clone(),
+                &input.control_secret,
+                &token,
             ) {
-                Ok(config) => config,
+                Ok((client, url)) => match client.register().await {
+                    Ok(()) => Ok((client, url)),
+                    Err(error) => Err(format!("Gateway не прийняв рейс: {error}")),
+                },
+                Err(error) => Err(error),
+            };
+            let (client, public_driver_url) = match relay {
+                Ok(relay) => relay,
                 Err(error) => {
                     for (_, client, _) in &prepared {
                         let _ = client.unregister().await;
                     }
                     let _ = internal_server.shutdown().await;
-                    return Err(format!("Некоректні налаштування Gateway: {error}"));
+                    return Err(error);
                 }
             };
-            let client = match ControlGatewayClient::new(config) {
-                Ok(client) => client,
-                Err(error) => {
-                    for (_, client, _) in &prepared {
-                        let _ = client.unregister().await;
-                    }
-                    let _ = internal_server.shutdown().await;
-                    return Err(format!("Не вдалося підготувати Gateway-клієнт: {error}"));
-                }
-            };
-            let public_driver_url = client
-                .config()
-                .public_driver_url()
-                .map_err(|error| {
-                    format!("Не вдалося сформувати посилання водія через Gateway: {error}")
-                })?
-                .to_string();
-
-            if let Err(error) = client.register().await {
-                for (_, client, _) in &prepared {
-                    let _ = client.unregister().await;
-                }
-                let _ = internal_server.shutdown().await;
-                return Err(format!("Gateway не прийняв рейс: {error}"));
-            }
             prepared.push((token, client, public_driver_url));
         }
 
@@ -867,24 +936,12 @@ impl DesktopControlService {
 
         let mut relays = BTreeMap::new();
         for (token, client, public_driver_url) in prepared {
-            let (shutdown, shutdown_rx) = watch::channel(false);
-            let runner = client.clone();
-            let task = tokio::spawn(async move {
-                let _ = runner.run_registered(shutdown_rx).await;
-            });
-            relays.insert(
-                token,
-                GatewayRelayTask {
-                    client,
-                    shutdown,
-                    task,
-                    public_driver_url,
-                },
-            );
+            relays.insert(token, GatewayRelayTask::spawn(client, public_driver_url));
         }
 
         *gateway = Some(GatewayRelayRuntime {
             base_url,
+            control_secret: input.control_secret,
             internal_server,
             relays,
         });
@@ -894,11 +951,9 @@ impl DesktopControlService {
 
     async fn stop_gateway(&self) -> Result<ControlUiStatus, String> {
         let current = self.gateway.lock().await.take();
-        if let Some(mut gateway) = current {
-            for relay in gateway.relays.values_mut() {
-                let _ = relay.shutdown.send(true);
-                let _ = relay.client.unregister().await;
-                relay.task.abort();
+        if let Some(gateway) = current {
+            for relay in gateway.relays.into_values() {
+                relay.stop().await;
             }
             gateway
                 .internal_server
@@ -981,6 +1036,11 @@ impl DesktopControlService {
             listener,
             gateway: gateway_status,
             sessions,
+            unopened: self
+                .unopened
+                .lock()
+                .map_err(|_| "Список сесій тимчасово недоступний".to_owned())?
+                .clone(),
         })
     }
 
@@ -1410,6 +1470,24 @@ async fn save_trip_point(
     state.save_point(input).await
 }
 
+/// Tries a remembered trip again after its folder was put in order.
+#[tauri::command]
+async fn retry_unopened_trip(
+    input: SessionInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<ControlUiStatus, String> {
+    state.retry_unopened(input.token.trim()).await
+}
+
+/// Takes a remembered trip off the list; its folder stays where it is.
+#[tauri::command]
+async fn forget_unopened_trip(
+    input: SessionInput,
+    state: State<'_, DesktopControlService>,
+) -> Result<ControlUiStatus, String> {
+    state.forget_unopened(input.token.trim()).await
+}
+
 #[tauri::command]
 async fn close_trip(
     input: SessionInput,
@@ -1598,6 +1676,8 @@ pub fn run() {
             save_trip_point,
             remove_trip_point,
             close_trip,
+            retry_unopened_trip,
+            forget_unopened_trip,
             repeat_archived_trip,
             load_trip_line,
             browser::open_trip_route,
@@ -2398,6 +2478,69 @@ mod tests {
         assert!(page.contains("Cargo Dispatch"));
         assert!(page.contains("Документи / фото / відео"));
 
+        // A trip is added and closed while the first driver stays connected.
+        let late_token = "desktop-gateway-session-0002";
+        let late_folder = tmp.path().join("late-trip");
+        TripFolder::create_manual(
+            &late_folder,
+            ManualTripCreateDraft {
+                trip_id: TripId::from_bytes([61; 16]).expect("trip"),
+                route_points: vec![TripRoutePoint {
+                    point_id: PointId::from_bytes([62; 16]).expect("point"),
+                    sequence: 1,
+                    kind: TripPointKind::Load,
+                    title: "Synthetic late stop".to_owned(),
+                    navigation: None,
+                }],
+                planning_basis: None,
+            },
+        )?;
+        let added = service
+            .register_trip(RegisterTripInput {
+                folder_path: late_folder.to_string_lossy().into_owned(),
+                token: late_token.to_owned(),
+            })
+            .await
+            .expect("a trip is added while the gateway is on");
+        assert_eq!(added.gateway.as_ref().expect("gateway").total_sessions, 2);
+        let late_url = added
+            .session(late_token)
+            .and_then(|session| session.public_driver_url.clone())
+            .expect("public link of the added trip");
+        let mut reached = false;
+        for _ in 0..100 {
+            if reqwest::get(&late_url)
+                .await
+                .is_ok_and(|answer| answer.status().is_success())
+            {
+                reached = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert!(reached, "the driver of the added trip gets the page");
+
+        let closed = service
+            .close_trip(SessionInput {
+                token: late_token.to_owned(),
+            })
+            .await
+            .expect("a trip is closed while the gateway is on");
+        assert_eq!(closed.status.gateway.expect("gateway").total_sessions, 1);
+        assert!(
+            !reqwest::get(&late_url)
+                .await
+                .expect("gateway answers")
+                .status()
+                .is_success()
+        );
+        let first_url = closed.status.sessions[0]
+            .public_driver_url
+            .clone()
+            .expect("the first link stays");
+        let first = reqwest::get(first_url).await.expect("first driver page");
+        assert!(first.status().is_success());
+
         let stopped = service.stop_gateway().await.expect("gateway stops");
         assert!(stopped.gateway.is_none());
         assert!(stopped.sessions[0].public_driver_url.is_none());
@@ -2499,6 +2642,68 @@ mod tests {
         assert!(dashboard.points.iter().all(|point| !point.completed));
         assert!(Path::new(&repeated.folder).is_dir());
         assert_ne!(Path::new(&repeated.folder), archive);
+    }
+
+    #[tokio::test]
+    async fn a_trip_that_does_not_open_is_shown_with_the_reason() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let (_, folder) = create_trip(workspace.path()).expect("trip");
+        let source = workspace.path().join("source.pdf");
+        fs::write(&source, b"synthetic document").expect("source");
+        TripFolder::open_detected(&folder)
+            .expect("trip opens")
+            .store_document(
+                DocumentStoreDraft {
+                    document_id: DocumentId::from_bytes([71; 16]).expect("document"),
+                    direction: DocumentDirection::FromOperator,
+                    original_name: "waybill.pdf".to_owned(),
+                    mime_type: "application/pdf".to_owned(),
+                    created_at_unix_ms: 1,
+                    point_id: None,
+                },
+                &source,
+            )
+            .expect("document stored");
+        let documents = folder.join("documents");
+        let aside = workspace.path().join("documents-aside");
+        fs::rename(&documents, &aside).expect("documents moved away");
+
+        let memory = workspace.path().join("control-state.json");
+        let token = "unopened-token-000001";
+        let gone = "unopened-token-000002";
+        let service = DesktopControlService::with_memory(memory.clone());
+        service
+            .remember_session(token, &folder.to_string_lossy())
+            .expect("remembered");
+        service
+            .remember_session(gone, &workspace.path().join("gone").to_string_lossy())
+            .expect("remembered");
+        service.restore().await;
+
+        let status = service.status().await.expect("status");
+        assert!(status.sessions.is_empty());
+        let reasons: Vec<_> = status.unopened.iter().map(|trip| &trip.reason).collect();
+        assert_eq!(
+            reasons,
+            [
+                &UnopenedReason::Document("waybill.pdf".to_owned()),
+                &UnopenedReason::FolderMissing
+            ]
+        );
+        assert!(service.retry_unopened(token).await.is_err());
+
+        fs::rename(&aside, &documents).expect("documents put back");
+        let status = service.retry_unopened(token).await.expect("opens now");
+        assert_eq!(status.sessions.len(), 1);
+        assert_eq!(status.unopened.len(), 1);
+        let status = service.forget_unopened(gone).await.expect("forgotten");
+        assert!(status.unopened.is_empty());
+
+        let next = DesktopControlService::with_memory(memory);
+        next.restore().await;
+        let status = next.status().await.expect("status");
+        assert_eq!(status.sessions.len(), 1);
+        assert!(status.unopened.is_empty());
     }
 
     #[tokio::test]

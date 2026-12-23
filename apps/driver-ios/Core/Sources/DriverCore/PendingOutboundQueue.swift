@@ -50,6 +50,18 @@ private struct PendingOutboundState: Codable, Equatable, Sendable {
     static let empty = PendingOutboundState(location: nil, track: [], media: [])
 }
 
+/// How often background tracking records a position; Android uses the same interval.
+public enum TrackingInterval {
+    public static let minimumMs: UInt64 = 15_000
+
+    /// How long a position observed at `next` has to wait after the last recorded one.
+    public static func waitMs(last: UInt64?, next: UInt64) -> UInt64 {
+        guard let last, next >= last else { return 0 }
+        let passed = next - last
+        return passed >= minimumMs ? 0 : minimumMs - passed
+    }
+}
+
 public actor PendingOutboundQueue {
     /// About two hours of tracking at one position every 15 seconds.
     public static let maxTrack = 500
