@@ -310,6 +310,7 @@ fn dashboard(
                 sequence: point.sequence,
                 title: point.title,
                 completed: point.completed,
+                completed_at_unix_ms: point.completed_at_unix_ms,
                 navigation: point.navigation.map(|navigation| DashboardNavigation {
                     latitude: navigation.latitude,
                     longitude: navigation.longitude,

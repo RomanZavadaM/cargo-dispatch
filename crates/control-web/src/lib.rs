@@ -1047,7 +1047,8 @@ function renderRoute() {
     const text = document.createElement("span");
     text.className = "point-title";
     text.textContent = point.sequence + ". " + point.title +
-      (point.completed ? " — " + t("completed") : " — " + t("open"));
+      (point.completed ? " — " + t("completed") : " — " + t("open")) +
+      (point.completed_at_unix_ms ? " · " + new Date(point.completed_at_unix_ms).toLocaleString() : "");
     header.append(text);
 
     if (!point.completed) {
@@ -1369,6 +1370,9 @@ pub struct DriverPointSnapshot {
     pub sequence: u32,
     pub title: String,
     pub completed: bool,
+    /// When Control accepted the mark; absent for marks made before 0.9.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at_unix_ms: Option<u64>,
     pub navigation: Option<DriverNavigationSnapshot>,
 }
 
@@ -1970,6 +1974,7 @@ fn snapshot(trip: &TripFolder) -> DriverTripSnapshot {
                 sequence: point.sequence,
                 title: point.title.clone(),
                 completed: state.completed_point_ids.contains(&point.point_id),
+                completed_at_unix_ms: trip.completion_time(point.point_id),
                 navigation: point
                     .navigation
                     .as_ref()
@@ -2096,6 +2101,14 @@ async fn trip_snapshot(
     Json(current).into_response()
 }
 
+fn unix_time_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(u64::MAX)
+}
+
 async fn complete_point(
     State(state): State<ControlBrowserState>,
     Path((token, point_id)): Path<(String, String)>,
@@ -2113,7 +2126,7 @@ async fn complete_point(
         Ok(trip) => trip,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    if trip.complete(point_id).is_err() {
+    if trip.complete(point_id, unix_time_ms()).is_err() {
         return (StatusCode::CONFLICT, "point cannot be completed").into_response();
     }
     Json(snapshot(&trip)).into_response()
@@ -2160,13 +2173,8 @@ async fn update_location(
     Path(token): Path<String>,
     Json(update): Json<LocationUpdate>,
 ) -> Response {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(u64::MAX);
     let sample = match location_sample(update) {
-        Ok(sample) => not_from_the_future(sample, now),
+        Ok(sample) => not_from_the_future(sample, unix_time_ms()),
         Err(status) => return status.into_response(),
     };
     let trip = match state.trip(&token) {

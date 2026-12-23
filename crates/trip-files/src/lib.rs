@@ -8,7 +8,7 @@ use cargo_dispatch_contracts::{
     validate_trip_planning_basis, validate_trip_road_geometry,
 };
 use cargo_dispatch_control::{
-    ImportResult, InMemoryTripRegistry, ReplanBuildError, ReplanRequestDraft,
+    CompletionResult, ImportResult, InMemoryTripRegistry, ReplanBuildError, ReplanRequestDraft,
     RouteGeometryUpdateError, StoredTripPlan, TripImportCandidate,
 };
 use cargo_dispatch_domain::{CargoId, DocumentId, DriverEndpointId, PointId, TripId};
@@ -16,6 +16,7 @@ use cargo_dispatch_planner::PlannerTripExportDraft;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
@@ -187,10 +188,20 @@ pub struct ExecutionSummary {
     pub final_plan_version: TripVersion,
     pub completed_at_unix_ms: u64,
     pub completed_point_ids: Vec<PointId>,
+    /// When Control accepted each mark. Points marked by versions up to 0.9.2
+    /// have no time.
+    pub point_completion_times: BTreeMap<PointId, u64>,
     pub documents_from_operator: u64,
     pub documents_from_driver: u64,
     pub plan_version_count: u64,
     pub replan_count: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PointCompletionFile {
+    point: [u8; 16],
+    at_unix_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +211,8 @@ struct ExecutionSummaryFile {
     final_plan_version: u64,
     completed_at_unix_ms: u64,
     completed_point_ids: Vec<[u8; 16]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    point_completion_times: Vec<PointCompletionFile>,
     documents_from_operator: u64,
     documents_from_driver: u64,
     plan_version_count: u64,
@@ -218,6 +231,12 @@ impl ExecutionSummaryFile {
                 .copied()
                 .map(PointId::from_bytes)
                 .collect::<Result<Vec<_>, _>>()
+                .map_err(invalid)?,
+            point_completion_times: self
+                .point_completion_times
+                .iter()
+                .map(|entry| PointId::from_bytes(entry.point).map(|id| (id, entry.at_unix_ms)))
+                .collect::<Result<_, _>>()
                 .map_err(invalid)?,
             documents_from_operator: self.documents_from_operator,
             documents_from_driver: self.documents_from_driver,
@@ -238,6 +257,14 @@ impl From<&ExecutionSummary> for ExecutionSummaryFile {
                 .iter()
                 .copied()
                 .map(PointId::as_bytes)
+                .collect(),
+            point_completion_times: summary
+                .point_completion_times
+                .iter()
+                .map(|(point, at_unix_ms)| PointCompletionFile {
+                    point: point.as_bytes(),
+                    at_unix_ms: *at_unix_ms,
+                })
                 .collect(),
             documents_from_operator: summary.documents_from_operator,
             documents_from_driver: summary.documents_from_driver,
@@ -452,7 +479,7 @@ fn parse_hash_hex(value: &str) -> io::Result<[u8; 32]> {
 
 fn verify_checksums(root: &Path) -> io::Result<()> {
     let index = fs::read_to_string(root.join("checksums").join("sha256.txt"))?;
-    let mut expected = std::collections::BTreeMap::new();
+    let mut expected = BTreeMap::new();
     for line in index.lines() {
         let Some((hash, relative)) = line.split_once("  ") else {
             return Err(invalid("invalid checksum index line"));
@@ -1043,7 +1070,12 @@ type RetiredSetting = serde_json::Value;
 enum Change {
     Import(Box<Manifest>),
     ManualCreate(ManualTripFile),
+    /// Written by versions up to 0.9.2, which did not keep the time.
     Complete([u8; 16]),
+    PointCompleted {
+        point: [u8; 16],
+        at_unix_ms: u64,
+    },
     OperatorEdit(Vec<Point>),
     DriverOrder(Vec<[u8; 16]>),
     RouteGeometry {
@@ -1063,12 +1095,13 @@ struct ApplyAux<'a> {
     planning_basis: &'a mut Option<TripPlanningBasis>,
     session_metadata: &'a mut ActiveTripSessionMetadata,
     dispatch_figures: &'a mut Option<DispatchFigures>,
+    completion_times: &'a mut BTreeMap<PointId, u64>,
 }
 
 fn apply(
     reg: &mut InMemoryTripRegistry,
     aux: ApplyAux<'_>,
-    documents: &mut std::collections::BTreeMap<DocumentId, StoredDocument>,
+    documents: &mut BTreeMap<DocumentId, StoredDocument>,
     locations: &mut Vec<DriverLocationSample>,
     trip: TripId,
     event: &Change,
@@ -1077,6 +1110,7 @@ fn apply(
         planning_basis,
         session_metadata,
         dispatch_figures,
+        completion_times,
     } = aux;
     match event {
         Change::Import(m) => {
@@ -1117,6 +1151,16 @@ fn apply(
             reg.mark_point_completed(trip, PointId::from_bytes(*id).map_err(invalid)?)
                 .map_err(invalid)?;
         }
+        Change::PointCompleted { point, at_unix_ms } => {
+            if *at_unix_ms == 0 {
+                return Err(invalid("completion time must be known"));
+            }
+            let point = PointId::from_bytes(*point).map_err(invalid)?;
+            // A repeated mark does not move the time of the first one.
+            if reg.mark_point_completed(trip, point).map_err(invalid)? == CompletionResult::Marked {
+                completion_times.insert(point, *at_unix_ms);
+            }
+        }
         Change::OperatorEdit(rows) => {
             let current = reg.get(trip).ok_or_else(|| invalid("missing trip"))?;
             reg.edit_active_route(&current, points(rows)?)
@@ -1124,7 +1168,7 @@ fn apply(
         }
         Change::DriverOrder(order) => {
             let current = reg.get(trip).ok_or_else(|| invalid("missing trip"))?;
-            let mut open: std::collections::BTreeMap<_, _> = current
+            let mut open: BTreeMap<_, _> = current
                 .route_points
                 .iter()
                 .filter(|p| !current.completed_point_ids.contains(&p.point_id))
@@ -1257,8 +1301,9 @@ pub struct TripFolder {
     registry: InMemoryTripRegistry,
     planning_basis: Option<TripPlanningBasis>,
     session_metadata: ActiveTripSessionMetadata,
-    documents: std::collections::BTreeMap<DocumentId, StoredDocument>,
+    documents: BTreeMap<DocumentId, StoredDocument>,
     dispatch_figures: Option<DispatchFigures>,
+    completion_times: BTreeMap<PointId, u64>,
     order_changed_by: Option<RouteAuthor>,
     locations: Vec<DriverLocationSample>,
 }
@@ -1282,8 +1327,9 @@ impl TripFolder {
             planning_basis: None,
             session_metadata: ActiveTripSessionMetadata::default(),
             dispatch_figures: None,
+            completion_times: BTreeMap::new(),
             order_changed_by: None,
-            documents: std::collections::BTreeMap::new(),
+            documents: BTreeMap::new(),
             locations: Vec::new(),
         };
         for entry in entries {
@@ -1299,6 +1345,7 @@ impl TripFolder {
                     planning_basis: &mut this.planning_basis,
                     session_metadata: &mut this.session_metadata,
                     dispatch_figures: &mut this.dispatch_figures,
+                    completion_times: &mut this.completion_times,
                 },
                 &mut this.documents,
                 &mut this.locations,
@@ -1469,6 +1516,7 @@ impl TripFolder {
             final_plan_version: state.current_version,
             completed_at_unix_ms,
             completed_point_ids: state.completed_point_ids.iter().copied().collect(),
+            point_completion_times: self.completion_times.clone(),
             documents_from_operator,
             documents_from_driver,
             plan_version_count: self.plan_version_count,
@@ -1500,6 +1548,7 @@ impl TripFolder {
         let mut updated_planning_basis = self.planning_basis.clone();
         let mut updated_session_metadata = self.session_metadata.clone();
         let mut updated_dispatch_figures = self.dispatch_figures;
+        let mut updated_completion_times = self.completion_times.clone();
         let mut updated_documents = self.documents.clone();
         let mut updated_locations = self.locations.clone();
         let is_import = matches!(&event, Change::Import(_));
@@ -1509,6 +1558,7 @@ impl TripFolder {
                 planning_basis: &mut updated_planning_basis,
                 session_metadata: &mut updated_session_metadata,
                 dispatch_figures: &mut updated_dispatch_figures,
+                completion_times: &mut updated_completion_times,
             },
             &mut updated_documents,
             &mut updated_locations,
@@ -1542,6 +1592,7 @@ impl TripFolder {
         self.planning_basis = updated_planning_basis;
         self.session_metadata = updated_session_metadata;
         self.dispatch_figures = updated_dispatch_figures;
+        self.completion_times = updated_completion_times;
         self.documents = updated_documents;
         self.locations = updated_locations;
         if is_import && registry_changed {
@@ -1563,8 +1614,19 @@ impl TripFolder {
         self.record(Change::Import(Box::new(plan)))
     }
 
-    pub fn complete(&mut self, point: PointId) -> io::Result<()> {
-        self.record(Change::Complete(point.as_bytes()))
+    /// Marks a point as done. A repeated mark changes nothing.
+    pub fn complete(&mut self, point: PointId, at_unix_ms: u64) -> io::Result<()> {
+        self.record(Change::PointCompleted {
+            point: point.as_bytes(),
+            at_unix_ms,
+        })
+    }
+
+    /// When a point was marked; `None` for an open one and for a mark made by
+    /// versions up to 0.9.2.
+    #[must_use]
+    pub fn completion_time(&self, point: PointId) -> Option<u64> {
+        self.completion_times.get(&point).copied()
     }
 
     pub fn edit(&mut self, shown: &StoredTripPlan, route: &[TripRoutePoint]) -> io::Result<()> {
@@ -2452,12 +2514,12 @@ mod tests {
                 planning_basis: None,
             },
         )?;
-        folder.complete(route[2].point_id)?;
+        folder.complete(route[2].point_id, 50)?;
         let shown = folder.state();
         let mut left = vec![route[0].clone(), route[2].clone()];
         left[1].sequence = 2;
         folder.edit(&shown, &left)?;
-        assert!(folder.complete(route[1].point_id).is_err());
+        assert!(folder.complete(route[1].point_id, 50).is_err());
         let after = folder.state();
         drop(folder);
 
@@ -2510,8 +2572,8 @@ mod tests {
         export_package(&package, &draft, &route)?;
         let mut control = TripFolder::import(&folder, &package)?;
         let mut stale = TripFolder::open(&folder, trip)?;
-        control.complete(route[2].point_id)?;
-        assert!(stale.complete(route[0].point_id).is_err());
+        control.complete(route[2].point_id, 50)?;
+        assert!(stale.complete(route[0].point_id, 50).is_err());
         let before = control.state();
         assert!(
             control
@@ -2605,7 +2667,7 @@ mod tests {
         export_package(&package_v1, &draft_v1, &route_v1)?;
 
         let mut control = TripFolder::import(&folder, &package_v1)?;
-        control.complete(point_ids[2])?;
+        control.complete(point_ids[2], 50)?;
         let completed_v1 = control.state().route_points[2].clone();
 
         let request: ReplanRequest = control
@@ -2817,6 +2879,60 @@ mod tests {
     }
 
     #[test]
+    fn a_completed_point_keeps_the_time_of_the_first_mark() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let package = tmp.path().join("times.zip");
+        let folder = tmp.path().join("times");
+        let (trip, route) = create_test_package(&package, 60, 70)?;
+        let mut control = TripFolder::import(&folder, &package)?;
+        let (first, second) = (route[0].point_id, route[1].point_id);
+
+        assert!(control.complete(first, 0).is_err());
+        control.complete(first, 1_000)?;
+        control.complete(first, 2_000)?;
+        assert_eq!(control.completion_time(first), Some(1_000));
+        assert_eq!(control.completion_time(second), None);
+
+        // A mark written by an older version: done, but the time is unknown.
+        control.record(Change::Complete(second.as_bytes()))?;
+        control.complete(second, 3_000)?;
+        assert_eq!(control.completion_time(second), None);
+
+        drop(control);
+        let recovered = TripFolder::open(&folder, trip)?;
+        assert_eq!(recovered.completion_time(first), Some(1_000));
+        assert_eq!(recovered.completion_time(second), None);
+
+        let archived = recovered.archive(&tmp.path().join("completed"), "closed", 9_000)?;
+        let summary = verify_archive(&archived, trip)?;
+        assert_eq!(summary.completed_point_ids.len(), 2);
+        assert_eq!(
+            summary.point_completion_times,
+            BTreeMap::from([(first, 1_000)])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_archive_without_completion_times_still_verifies() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let package = tmp.path().join("older.zip");
+        let folder = tmp.path().join("older");
+        let (trip, route) = create_test_package(&package, 60, 70)?;
+        let mut control = TripFolder::import(&folder, &package)?;
+        control.record(Change::Complete(route[0].point_id.as_bytes()))?;
+        let archived = control.archive(&tmp.path().join("completed"), "closed", 200)?;
+
+        // The report has exactly the fields older versions wrote.
+        let report = fs::read_to_string(archived.join("reports").join("execution_summary.json"))?;
+        assert!(!report.contains("point_completion_times"));
+        let summary = verify_archive(&archived, trip)?;
+        assert_eq!(summary.completed_point_ids, vec![route[0].point_id]);
+        assert!(summary.point_completion_times.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn an_interrupted_close_does_not_lock_the_trip() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
         let package = tmp.path().join("interrupted.zip");
@@ -2827,7 +2943,7 @@ mod tests {
         write_execution_summary(&folder, &control.execution_summary(100)?)?;
         write_checksums(&folder)?;
 
-        control.complete(route[0].point_id)?;
+        control.complete(route[0].point_id, 50)?;
         let archived = control.archive(&tmp.path().join("completed"), "closed", 200)?;
         let summary = verify_archive(&archived, trip)?;
         assert_eq!(summary.completed_at_unix_ms, 200);
@@ -2850,7 +2966,7 @@ mod tests {
         let mut control_a = TripFolder::import(&folder_a, &package_a)?;
         let mut control_b = TripFolder::import(&folder_b, &package_b)?;
 
-        control_a.complete(route_a[1].point_id)?;
+        control_a.complete(route_a[1].point_id, 50)?;
         let source_a = tmp.path().join("archive-ttn.pdf");
         let source_b = tmp.path().join("still-active-photo.jpg");
         fs::write(&source_a, b"archive document bytes")?;
@@ -2917,7 +3033,7 @@ mod tests {
             1
         );
 
-        control_b.complete(route_b[0].point_id)?;
+        control_b.complete(route_b[0].point_id, 50)?;
         let active_b = control_b.state();
         assert!(active_b.completed_point_ids.contains(&route_b[0].point_id));
         assert_eq!(control_b.documents().len(), 1);

@@ -2623,6 +2623,7 @@ fn ControlApp() -> impl IntoView {
                                         let open_down = open_points.clone();
                                         let navigation = point.navigation.clone();
                                         let completed = point.completed;
+                                        let completed_at = point.completed_at_unix_ms;
                                         let edited = point.clone();
                                         let asked_id = point.point_id.clone();
                                         let remove_id = point.point_id.clone();
@@ -2631,7 +2632,10 @@ fn ControlApp() -> impl IntoView {
                                                 <strong>{format!("{}. {}", point.sequence, point.title)}</strong>
                                                 <span>{move || {
                                                     if completed {
-                                                        format!(" — {}", strings(locale.get()).completed)
+                                                        let when = completed_at
+                                                            .map(|at| format!(" · {}", local_time(locale.get(), at)))
+                                                            .unwrap_or_default();
+                                                        format!(" — {}{when}", strings(locale.get()).completed)
                                                     } else {
                                                         format!(" — {}", strings(locale.get()).open_status)
                                                     }
