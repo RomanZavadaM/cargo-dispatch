@@ -3450,21 +3450,6 @@ mod tests {
         .await?;
         assert_eq!(status, 409);
 
-        let open_point = &before.points[0].point_id;
-        for (point, query, expected) in [
-            (open_point.as_str(), "?ago_ms=soon", 400),
-            ("ababababababababababababababab01", "?ago_ms=5", 409),
-            (open_point.as_str(), "?ago_ms=3600000", 200),
-        ] {
-            let path = format!("/api/trip/guard-trip-token-0001/complete/{point}{query}");
-            let (status, _, _) = http_request(server.address(), "POST", &path, &[], &[]).await?;
-            assert_eq!(status, expected);
-        }
-        let marked: DriverTripSnapshot =
-            get_json(server.address(), "/api/trip/guard-trip-token-0001").await?;
-        let waited = unix_time_ms() - marked.points[0].completed_at_unix_ms.expect("time kept");
-        assert!((3_600_000..3_660_000).contains(&waited));
-
         let invalid_location = serde_json::to_vec(&serde_json::json!({
             "latitude": 95.0,
             "longitude": 24.0,
@@ -3537,6 +3522,21 @@ mod tests {
         let after: DriverTripSnapshot =
             get_json(server.address(), "/api/trip/guard-trip-token-0001").await?;
         assert_eq!(after.points, before.points);
+
+        let open_point = &before.points[0].point_id;
+        for (point, query, expected) in [
+            (open_point.as_str(), "?ago_ms=soon", 400),
+            ("ababababababababababababababab01", "?ago_ms=5", 409),
+            (open_point.as_str(), "?ago_ms=3600000", 200),
+        ] {
+            let path = format!("/api/trip/guard-trip-token-0001/complete/{point}{query}");
+            let (status, _, _) = http_request(server.address(), "POST", &path, &[], &[]).await?;
+            assert_eq!(status, expected);
+        }
+        let marked: DriverTripSnapshot =
+            get_json(server.address(), "/api/trip/guard-trip-token-0001").await?;
+        let waited = unix_time_ms() - marked.points[0].completed_at_unix_ms.expect("time kept");
+        assert!((3_600_000..3_660_000).contains(&waited));
         assert_eq!(after.local_route_revision, before.local_route_revision);
         let location = after.latest_location.expect("newest location preserved");
         assert_eq!(location.observed_at_unix_ms, 100);
